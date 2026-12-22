@@ -1,0 +1,25 @@
+{
+  "id": "/virtual-memory-lab/",
+  "name": "Virtual Memory Lab",
+  "short_name": "VM Lab",
+  "description": "Interactive lab for the ten virtual memory topics of an operating systems course, in Arabic and English. مختبر تفاعلي لمواضيع الذاكرة الافتراضية.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "categories": ["education"],
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "screenshots": [
+    {"src": "icons/screenshot-en.png", "sizes": "1920x1080", "type": "image/png", "form_factor": "wide", "label": "Page replacement: FIFO, Optimal and LRU"},
+    {"src": "icons/screenshot-ar.png", "sizes": "1920x1080", "type": "image/png", "form_factor": "wide", "label": "الذاكرة الافتراضية خطوة بخطوة"}
+  ]
+}
