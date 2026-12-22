@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Ahmad Hasan Al-Khanafseh">
+<title>Virtual Memory Lab</title>
+<style>
+  :root{
+    --bg:#0b1220; --panel:#131c2e; --panel2:#1a2540; --line:#26344f;
+    --text:#e6edf7; --muted:#8a9bb8; --accent:#4f8cff;
+    --hit:#22c55e; --fault:#ef4444; --disk:#f59e0b;
+    --code:#4f8cff; --data:#a855f7; --stack:#14b8a6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI",Tahoma,system-ui,sans-serif;font-size:15px}
+  button,select,input{font:inherit}
+  .wrap{max-width:1400px;margin:0 auto;padding:18px 22px 26px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
+  h1{margin:0;font-size:26px;letter-spacing:.2px}
+  .sub{color:var(--muted);font-size:14px;margin-top:2px}
+  .btn{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer;transition:.15s}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .btn.danger{border-color:#7f1d1d;color:#fca5a5}
+  .btn.on{background:#7f1d1d;border-color:var(--fault);color:#fff}
+  .btn:disabled{opacity:.45;cursor:default}
+  .controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+  .ctl{display:flex;flex-direction:column;gap:4px}
+  .ctl label{font-size:12px;color:var(--muted)}
+  select,input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+  input[type=text]{width:260px;direction:ltr}
+  .btns{display:flex;gap:8px;margin-inline-start:auto;flex-wrap:wrap}
+  .refs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px;direction:ltr}
+  .refs .lbl{color:var(--muted);font-size:13px;margin-right:6px}
+  .ref{min-width:30px;text-align:center;padding:4px 8px;border-radius:8px;background:var(--panel);border:1px solid var(--line);font-weight:600}
+  .ref.cur{background:var(--accent);border-color:var(--accent);color:#fff;transform:scale(1.12)}
+  .ref.h{border-color:var(--hit);color:var(--hit)}
+  .ref.f{border-color:var(--fault);color:var(--fault)}
+  .grid{display:grid;grid-template-columns:1.05fr 1fr 1fr 1.05fr;gap:12px;position:relative}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+  .card h2{margin:0 0 2px;font-size:16px}
+  .card .hint{color:var(--muted);font-size:12px;margin-bottom:10px}
+  .pages{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .page{border-radius:10px;padding:10px;cursor:pointer;border:2px solid transparent;transition:.2s;position:relative;user-select:none}
+  .page:hover{filter:brightness(1.15)}
+  .page b{font-size:16px}
+  .page small{display:block;opacity:.85;font-size:12px}
+  .page .where{position:absolute;top:8px;inset-inline-end:8px;font-size:10px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.35)}
+  .t-code{background:rgba(79,140,255,.18);border-color:rgba(79,140,255,.35)}
+  .t-data{background:rgba(168,85,247,.18);border-color:rgba(168,85,247,.35)}
+  .t-stack{background:rgba(20,184,166,.18);border-color:rgba(20,184,166,.35)}
+  .page.active{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.15)}
+  table{width:100%;border-collapse:collapse;direction:ltr}
+  th,td{padding:7px 6px;text-align:center;border-bottom:1px solid var(--line);font-size:14px}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  tr.row-hit td{background:rgba(34,197,94,.18)}
+  tr.row-fault td{background:rgba(239,68,68,.2)}
+  tr.row-upd td{background:rgba(79,140,255,.22)}
+  .vb{display:inline-block;width:22px;border-radius:5px;font-weight:700;font-size:12px;padding:1px 0}
+  .vb.v{background:rgba(34,197,94,.25);color:var(--hit)}
+  .vb.i{background:rgba(239,68,68,.2);color:#fca5a5}
+  .frames{display:flex;flex-direction:column;gap:8px}
+  .frame{display:flex;align-items:center;gap:10px;border:1px dashed var(--line);border-radius:10px;padding:9px 10px;min-height:50px;transition:.25s}
+  .frame .fno{color:var(--muted);font-size:12px;width:62px}
+  .frame .slot{flex:1;border-radius:8px;padding:7px 10px;font-weight:600}
+  .frame .slot.empty{color:var(--muted);font-weight:400;font-style:italic}
+  .frame.hit{border-color:var(--hit);box-shadow:0 0 0 3px rgba(34,197,94,.25)}
+  .frame.victim{border-color:var(--disk);box-shadow:0 0 0 3px rgba(245,158,11,.25)}
+  .frame.load{border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,140,255,.3)}
+  .disk{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .dpage{border-radius:8px;padding:8px 4px;text-align:center;font-weight:600;font-size:13px;border:1px solid var(--line);transition:.2s}
+  .dpage.inram{opacity:.28}
+  .dpage.pick{border-color:var(--disk);box-shadow:0 0 0 3px rgba(245,158,11,.3)}
+  .disknote{color:var(--muted);font-size:12px;margin-top:10px}
+  .bottom{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-top:12px}
+  .explain{font-size:21px;line-height:1.45;min-height:94px;padding:14px 16px;border-radius:12px;background:var(--panel2);border-inline-start:5px solid var(--accent);transition:.2s}
+  .explain.fault{border-color:var(--fault);background:rgba(239,68,68,.12)}
+  .explain.hit{border-color:var(--hit);background:rgba(34,197,94,.1)}
+  .stepbar{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  .sb{font-size:12px;padding:4px 9px;border-radius:20px;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+  .sb.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px}
+  .stat{background:var(--panel2);border-radius:10px;padding:9px;text-align:center}
+  .stat .n{font-size:24px;font-weight:700}
+  .stat .l{font-size:11px;color:var(--muted)}
+  .n.g{color:var(--hit)} .n.r{color:var(--fault)}
+  .log{height:150px;overflow:auto;font-size:13px;color:#c8d3e6;background:var(--panel2);border-radius:10px;padding:8px 10px}
+  .log div{padding:2px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+  .log .lf{color:#fca5a5} .log .lh{color:#86efac}
+  .fly{position:fixed;z-index:50;padding:7px 12px;border-radius:8px;font-weight:700;color:#fff;background:var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.5);transition:transform .7s cubic-bezier(.4,.1,.2,1),opacity .2s;pointer-events:none}
+  .overlay{position:absolute;inset:0;background:rgba(11,18,32,.93);border-radius:14px;display:none;align-items:center;justify-content:center;z-index:10;padding:24px}
+  .overlay.show{display:flex}
+  .ovbox{max-width:860px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .ov{border-radius:14px;padding:20px;font-size:17px;line-height:1.55}
+  .ov h3{margin:0 0 8px;font-size:22px}
+  .ov.bad{background:rgba(239,68,68,.12);border:2px solid var(--fault)}
+  .ov.good{background:rgba(34,197,94,.1);border:2px solid var(--hit)}
+  .big{font-size:44px;font-weight:800;margin:6px 0}
+  .legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px}
+  @media (max-width:1100px){.grid{grid-template-columns:1fr 1fr}.bottom{grid-template-columns:1fr}}
+
+  /* ---------- app shell ---------- */
+  .app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+  nav.side{background:#0e1628;border-inline-end:1px solid var(--line);padding:16px 12px;position:sticky;top:0;height:100vh;overflow:auto}
+  .brand{font-weight:800;font-size:17px;margin:2px 6px 2px}
+  .brand-sub{color:var(--muted);font-size:12px;margin:0 6px 14px}
+  .navbtn{display:flex;gap:10px;align-items:center;width:100%;text-align:start;background:transparent;border:1px solid transparent;color:var(--text);border-radius:10px;padding:9px 10px;cursor:pointer;margin-bottom:4px;font:inherit;font-size:14px}
+  .navbtn:hover{background:var(--panel)}
+  .navbtn.on{background:var(--panel2);border-color:var(--accent)}
+  .navbtn .num{flex:0 0 26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--panel2);font-weight:700;font-size:13px;color:var(--muted)}
+  .navbtn.on .num{background:var(--accent);color:#fff}
+  .side .langrow{margin:14px 6px 0}
+  .credit{margin:18px 6px 0;padding:12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);line-height:1.6;text-align:center}
+  .credit b{color:var(--text);font-size:13px}
+  .credit .hrt{color:#ef4444}
+  .credit .cr2{font-size:11px;margin-top:4px}
+  main{min-width:0}
+  .sec{display:none}
+  .sec.on{display:block}
+  .thead{margin-bottom:12px}
+  .thead .kick{color:var(--muted);font-size:13px}
+  .thead h1{margin:2px 0 8px;font-size:26px}
+  .idea{background:var(--panel);border:1px solid var(--line);border-inline-start:5px solid var(--accent);border-radius:12px;padding:12px 16px;font-size:16px;line-height:1.6}
+  .pts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .pt{background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:5px 12px;font-size:13px}
+  .pt b{color:#9cc2ff}
+  .demo{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+  .demo h3{margin:0 0 10px;font-size:16px}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+  .bar .ctl{flex-direction:row;align-items:center;gap:6px}
+  .msg{font-size:18px;line-height:1.5;padding:12px 14px;border-radius:12px;background:var(--panel2);border-inline-start:5px solid var(--accent);margin-top:12px;min-height:54px}
+  .msg.bad{border-color:var(--fault);background:rgba(239,68,68,.12)}
+  .msg.good{border-color:var(--hit);background:rgba(34,197,94,.1)}
+  .msg.warn{border-color:var(--disk);background:rgba(245,158,11,.1)}
+  .boxes{display:flex;gap:8px;flex-wrap:wrap;direction:ltr}
+  .bx{min-width:52px;padding:9px 6px;border-radius:10px;text-align:center;font-weight:700;border:2px solid var(--line);background:var(--panel2);color:var(--muted);transition:.25s}
+  .bx.ld{background:rgba(79,140,255,.2);border-color:rgba(79,140,255,.6);color:var(--text)}
+  .bx.cur{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
+  .bx.flt{border-color:var(--fault);box-shadow:0 0 0 3px rgba(239,68,68,.3)}
+  .bx small{display:block;font-weight:400;font-size:11px;opacity:.8}
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .sub2{background:var(--panel2);border-radius:12px;padding:12px}
+  .sub2 h4{margin:0 0 8px;font-size:15px}
+  .kv{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .kv span{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:13px}
+  .kv b{font-size:16px}
+  .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;direction:ltr}
+  .node{background:var(--panel2);border:2px solid var(--line);border-radius:12px;padding:12px 8px;text-align:center;transition:.25s;min-height:92px}
+  .node .ic{font-size:26px}
+  .node .nm{font-weight:700;font-size:14px;margin-top:4px}
+  .node .sm{font-size:12px;color:var(--muted);margin-top:4px}
+  .node.on{border-color:var(--accent);box-shadow:0 0 0 4px rgba(79,140,255,.25);transform:translateY(-3px)}
+  .node.red{border-color:var(--fault);box-shadow:0 0 0 4px rgba(239,68,68,.3)}
+  .node.grn{border-color:var(--hit);box-shadow:0 0 0 4px rgba(34,197,94,.25)}
+  .steps{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+  .steps .sb{cursor:pointer}
+  .three{display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:12px}
+  .lst{display:flex;flex-direction:column;gap:6px}
+  .li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:14px;transition:.25s}
+  .li.hl{border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,140,255,.25)}
+  .li.new{border-color:var(--hit);box-shadow:0 0 0 3px rgba(34,197,94,.25)}
+  .tag{font-size:11px;padding:2px 7px;border-radius:6px;font-weight:700;white-space:nowrap}
+  .tag.cow{background:rgba(245,158,11,.2);color:#fcd34d}
+  .tag.rw{background:rgba(34,197,94,.2);color:#86efac}
+  .tag.sh{background:rgba(168,85,247,.22);color:#d8b4fe}
+  .tag.dirty{background:rgba(239,68,68,.22);color:#fca5a5}
+  .tag.free{background:rgba(138,155,184,.15);color:var(--muted)}
+  .rtab{border-collapse:separate;border-spacing:3px;direction:ltr;width:auto}
+  .rtab td,.rtab th{border:none;padding:0;width:30px;height:28px;text-align:center;font-size:13px;border-radius:6px}
+  .rtab th{color:var(--text);font-weight:700;background:var(--panel2)}
+  .rtab td{background:var(--bg);color:var(--muted)}
+  .rtab td.f{background:rgba(239,68,68,.25);color:#fff;font-weight:700}
+  .rtab td.h{color:var(--text)}
+  .rtab td.hid{opacity:0}
+  .rtab .lab{width:auto;padding:0 8px;text-align:start;background:transparent;color:var(--muted);font-weight:600;white-space:nowrap}
+  .algrow{display:flex;gap:16px;align-items:center;margin-bottom:12px;overflow:auto}
+  .algname{min-width:120px}
+  .algname b{font-size:17px}
+  .algname div{font-size:12px;color:var(--muted)}
+  .res{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .resrow{display:flex;align-items:center;gap:10px;direction:ltr}
+  .resrow .nm{width:70px;font-weight:700}
+  .track{flex:1;background:var(--bg);border-radius:8px;height:26px;overflow:hidden}
+  .fill{height:100%;border-radius:8px;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;font-weight:700;font-size:13px;color:#fff;transition:width .5s}
+  svg.ch{width:100%;height:auto;background:var(--panel2);border-radius:12px;direction:ltr}
+  .twocol{display:grid;grid-template-columns:1.5fr 1fr;gap:12px}
+  .rng{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+  .rng label{font-size:13px;color:var(--muted);display:flex;justify-content:space-between}
+  .rng label b{color:var(--text)}
+  .rng input{width:100%}
+  .wchips{display:flex;flex-wrap:wrap;gap:4px;direction:ltr}
+  .wc{width:28px;height:28px;display:grid;place-items:center;border-radius:7px;background:var(--panel2);font-weight:700;font-size:13px;color:var(--muted);cursor:pointer}
+  .wc.in{background:rgba(79,140,255,.28);color:#fff}
+  .wc.now{background:var(--accent);color:#fff;transform:scale(1.1)}
+  .bigset{font-size:22px;font-weight:700;direction:ltr;display:inline-block}
+  .ptable{width:100%;border-collapse:collapse}
+  .ptable td,.ptable th{padding:6px;border-bottom:1px solid var(--line);font-size:14px}
+  .ptable input{width:80px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px;font:inherit}
+  .alloc{display:flex;flex-direction:column;gap:12px}
+  .alloc .scheme b{font-size:15px}
+  .alloc .formula{font-size:12px;color:var(--muted);margin:2px 0 6px;direction:ltr;text-align:start}
+  .stack{display:flex;height:34px;border-radius:9px;overflow:hidden;direction:ltr;background:var(--bg)}
+  .stack div{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#fff;transition:width .4s;white-space:nowrap;overflow:hidden}
+  .log2{height:120px;overflow:auto;font-size:13px;background:var(--bg);border-radius:10px;padding:8px 10px;margin-top:10px;color:#c8d3e6}
+  .log2 div{padding:2px 0}
+  .disk2{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;direction:ltr}
+  .blk{border-radius:9px;padding:10px 6px;text-align:center;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4);font-weight:700}
+  .blk small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+  .blk.ram{background:rgba(79,140,255,.15);border-color:rgba(79,140,255,.5)}
+  .blk.empty{background:var(--bg);border-style:dashed;border-color:var(--line);color:var(--muted);font-weight:400}
+  .blk.d{border-color:var(--fault);box-shadow:0 0 0 2px rgba(239,68,68,.3)}
+  .blk.hl{box-shadow:0 0 0 3px rgba(255,255,255,.35)}
+  @media (max-width:1100px){.app{grid-template-columns:1fr} nav.side{position:static;height:auto} .cmp,.three,.twocol{grid-template-columns:1fr} .flow{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav class="side" id="nav"></nav>
+<main>
+<div class="wrap">
+  <button class="btn" id="langBtn" style="display:none"></button>
+  <section class="sec on" id="sec1">
+  <div id="t1head"></div>
+
+  <div class="controls">
+    <div class="ctl"><label data-i="frames"></label>
+      <select id="frames"><option>3</option><option selected>4</option><option>5</option></select></div>
+    <div class="ctl"><label data-i="alg"></label>
+      <select id="alg"><option value="FIFO">FIFO</option><option value="LRU">LRU</option></select></div>
+    <div class="ctl"><label data-i="speed"></label>
+      <input type="range" id="speed" min="1" max="5" value="2"></div>
+    <div class="ctl"><label data-i="refs"></label>
+      <input type="text" id="refInput" value="0 1 2 0 1 3 0 2 4 1 0 3 5 0 1"></div>
+    <div class="btns">
+      <button class="btn" id="stepBtn"></button>
+      <button class="btn primary" id="autoBtn"></button>
+      <button class="btn" id="resetBtn"></button>
+      <button class="btn danger" id="noVmBtn"></button>
+    </div>
+  </div>
+
+  <div class="refs" id="refs"></div>
+
+  <div class="grid" id="grid">
+    <div class="card">
+      <h2 data-i="vm"></h2><div class="hint" data-i="vmHint"></div>
+      <div class="pages" id="pages"></div>
+      <div class="legend">
+        <span><i style="background:var(--code)"></i><span data-i="code"></span></span>
+        <span><i style="background:var(--data)"></i><span data-i="data"></span></span>
+        <span><i style="background:var(--stack)"></i><span data-i="stack"></span></span>
+      </div>
+    </div>
+    <div class="card">
+      <h2 data-i="pt"></h2><div class="hint" data-i="ptHint"></div>
+      <table><thead><tr><th data-i="page"></th><th data-i="frame"></th><th>v / i</th></tr></thead><tbody id="ptBody"></tbody></table>
+    </div>
+    <div class="card">
+      <h2 data-i="ram"></h2><div class="hint" id="ramHint"></div>
+      <div class="frames" id="frameList"></div>
+    </div>
+    <div class="card">
+      <h2 data-i="disk"></h2><div class="hint" data-i="diskHint"></div>
+      <div class="disk" id="diskList"></div>
+      <div class="disknote" data-i="diskNote"></div>
+    </div>
+
+    <div class="overlay" id="overlay">
+      <div class="ovbox">
+        <div class="ov bad">
+          <h3 data-i="noVmTitle"></h3>
+          <div id="noVmText"></div>
+          <div class="big">❌</div>
+        </div>
+        <div class="ov good">
+          <h3 data-i="withVmTitle"></h3>
+          <div id="withVmText"></div>
+          <div class="big">✅</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="card">
+      <h2 data-i="explainT"></h2>
+      <div class="explain" id="explain"></div>
+      <div class="stepbar" id="stepbar"></div>
+    </div>
+    <div class="card">
+      <div class="stats">
+        <div class="stat"><div class="n" id="sAcc">0</div><div class="l" data-i="sAcc"></div></div>
+        <div class="stat"><div class="n g" id="sHit">0</div><div class="l" data-i="sHit"></div></div>
+        <div class="stat"><div class="n r" id="sFault">0</div><div class="l" data-i="sFault"></div></div>
+        <div class="stat"><div class="n" id="sRate">0%</div><div class="l" data-i="sRate"></div></div>
+        <div class="stat"><div class="n" id="sRam">0/4</div><div class="l" data-i="sRam"></div></div>
+      </div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+  </section>
+  <section class="sec" id="sec2"></section>
+  <section class="sec" id="sec3"></section>
+  <section class="sec" id="sec4"></section>
+  <section class="sec" id="sec5"></section>
+  <section class="sec" id="sec6"></section>
+  <section class="sec" id="sec7"></section>
+  <section class="sec" id="sec8"></section>
+  <section class="sec" id="sec9"></section>
+  <section class="sec" id="sec10"></section>
+</div>
+</main>
+</div>
+
+<script>
+const I18N = {
+  en: {
+    title:"Virtual Memory Lab — Chapter 10", subtitle:"",
+    lang:"عربي", frames:"RAM frames", alg:"Replacement algorithm", speed:"Speed", refs:"Reference string (pages 0–7)",
+    step:"Step ▶", auto:"Auto-run ▶▶", pause:"Pause ❚❚", reset:"Reset ↺", noVm:"Without virtual memory", backVm:"Back to virtual memory",
+    vm:"Process — virtual memory", vmHint:"8 pages: what the program thinks it has. Click a page to access it.",
+    pt:"Page table (MMU)", ptHint:"Maps each virtual page to a physical frame. v = in RAM, i = not in RAM.",
+    ram:"Physical RAM", ramHint:"Only {f} frames — smaller than the program!",
+    disk:"Disk (backing store)", diskHint:"The full program always lives here.", diskNote:"Faded pages are currently also loaded in RAM.",
+    code:"code", data:"data", stack:"stack", page:"Page", frame:"Frame", empty:"empty", inRam:"RAM", onDisk:"disk",
+    explainT:"What's happening now", sAcc:"Accesses", sHit:"Hits", sFault:"Page faults", sRate:"Fault rate", sRam:"RAM used",
+    refLbl:"Requests:",
+    ready:"Click any page, or press <b>Step</b> / <b>Auto-run</b> to start.",
+    s1:"① The program wants to access <b>Page {p}</b>.",
+    s2:"② The MMU looks up Page {p} in the page table…",
+    hit:"✓ <b>HIT</b> — Page {p} is already in RAM (frame {f}). Fast access, no disk needed.",
+    fault:"③ <b>PAGE FAULT!</b> Page {p} is <b>not</b> in RAM (bit = i). The operating system takes over.",
+    free:"④ The OS finds a free frame: <b>frame {f}</b>.",
+    evict:"④ RAM is full → <b>{alg}</b> chooses <b>Page {v}</b> (frame {f}) as the victim and sends it back to disk.",
+    load:"⑤ The OS loads <b>Page {p}</b> from disk into <b>frame {f}</b>…",
+    update:"⑥ Page table updated: Page {p} → frame {f}, bit = v.",
+    restart:"⑦ The instruction restarts — the program continues as if nothing happened.",
+    done:"✔ Reference string finished. Look at the statistics on the right.",
+    sbAccess:"Access", sbCheck:"Check table", sbFault:"Page fault", sbFrame:"Find frame", sbLoad:"Load from disk", sbUpdate:"Update table", sbRestart:"Restart",
+    logHit:"Page {p}: hit (frame {f})", logFault:"Page {p}: PAGE FAULT → frame {f}", logEvict:" (evicted Page {v})",
+    noVmTitle:"Without virtual memory", withVmTitle:"With virtual memory",
+    noVmText:"The <b>whole program (8 pages)</b> must be in RAM before it can start.<br>RAM has only <b>{f} frames</b>.<br><b>→ The program cannot run.</b>",
+    withVmText:"Only the pages being used are loaded (<b>demand paging</b>).<br>The same 8-page program runs in just <b>{f} frames</b>, and the rest of RAM is free for other programs.",
+    badRef:"Use page numbers 0–7 separated by spaces."
+  },
+  ar: {
+    title:"مختبر الذاكرة الافتراضية — الفصل 10", subtitle:"",
+    lang:"English", frames:"عدد إطارات الرام", alg:"خوارزمية الاستبدال", speed:"السرعة", refs:"سلسلة الطلبات (صفحات 0–7)",
+    step:"خطوة ▶", auto:"تشغيل تلقائي ▶▶", pause:"إيقاف ❚❚", reset:"إعادة ↺", noVm:"بدون ذاكرة افتراضية", backVm:"رجوع للذاكرة الافتراضية",
+    vm:"البرنامج — الذاكرة الافتراضية", vmHint:"8 صفحات: هاد اللي البرنامج مفكّر إنه معه. اكبس على صفحة لتطلبها.",
+    pt:"جدول الصفحات (MMU)", ptHint:"بيربط كل صفحة بإطار بالرام. v = موجودة بالرام، i = مش موجودة.",
+    ram:"الرام الحقيقية", ramHint:"بس {f} إطارات — أصغر من البرنامج!",
+    disk:"الهارد (Backing store)", diskHint:"البرنامج كامل دايماً موجود هون.", diskNote:"الصفحات الباهتة محمّلة كمان بالرام هلأ.",
+    code:"كود", data:"بيانات", stack:"ستاك", page:"صفحة", frame:"إطار", empty:"فاضي", inRam:"رام", onDisk:"هارد",
+    explainT:"شو عم يصير هلأ", sAcc:"عدد الطلبات", sHit:"موجودة", sFault:"Page faults", sRate:"نسبة الأخطاء", sRam:"الرام المستخدمة",
+    refLbl:"الطلبات:",
+    ready:"اكبس على أي صفحة، أو اكبس <b>خطوة</b> / <b>تشغيل تلقائي</b> لتبلّش.",
+    s1:"① البرنامج بده يوصل للصفحة <b>{p}</b>.",
+    s2:"② الـ MMU بيدوّر على الصفحة {p} بجدول الصفحات…",
+    hit:"✓ <b>موجودة!</b> الصفحة {p} بالرام أصلاً (الإطار {f}). وصول سريع بدون هارد.",
+    fault:"③ <b>PAGE FAULT!</b> الصفحة {p} <b>مش</b> موجودة بالرام (i). نظام التشغيل بيتدخّل.",
+    free:"④ نظام التشغيل لقى إطار فاضي: <b>الإطار {f}</b>.",
+    evict:"④ الرام مليانة ← خوارزمية <b>{alg}</b> اختارت <b>الصفحة {v}</b> (الإطار {f}) وبترجّعها عالهارد.",
+    load:"⑤ نظام التشغيل بيجيب <b>الصفحة {p}</b> من الهارد لـ<b>الإطار {f}</b>…",
+    update:"⑥ تحدّث جدول الصفحات: الصفحة {p} ← الإطار {f}، والبت = v.",
+    restart:"⑦ التعليمة بتنعاد — والبرنامج بيكمّل كأنه ما صار اشي.",
+    done:"✔ خلصت الطلبات. شوف الإحصائيات تحت.",
+    sbAccess:"طلب", sbCheck:"فحص الجدول", sbFault:"Page fault", sbFrame:"إيجاد إطار", sbLoad:"تحميل من الهارد", sbUpdate:"تحديث الجدول", sbRestart:"إعادة التعليمة",
+    logHit:"الصفحة {p}: موجودة (الإطار {f})", logFault:"الصفحة {p}: PAGE FAULT ← الإطار {f}", logEvict:" (طلّعنا الصفحة {v})",
+    noVmTitle:"بدون ذاكرة افتراضية", withVmTitle:"مع ذاكرة افتراضية",
+    noVmText:"لازم <b>البرنامج كامل (8 صفحات)</b> يكون بالرام قبل ما يشتغل.<br>الرام فيها بس <b>{f} إطارات</b>.<br><b>← البرنامج ما بيقدر يشتغل.</b>",
+    withVmText:"بنحمّل بس الصفحات اللي بنحتاجها (<b>Demand paging</b>).<br>نفس البرنامج اللي حجمه 8 صفحات بيشتغل بـ<b>{f} إطارات</b> بس، وباقي الرام بيضل فاضي لبرامج ثانية.",
+    badRef:"اكتب أرقام صفحات من 0 لـ 7 بينهم مسافات."
+  }
+};
+const TYPES = ["code","code","code","data","data","data","stack","stack"];
+const NPAGES = 8;
+const STEPS = ["sbAccess","sbCheck","sbFault","sbFrame","sbLoad","sbUpdate","sbRestart"];
+
+let lang = "en";
+let st;            // simulation state
+let busy = false, autoOn = false, noVm = false;
+let lastExplain = {key:"ready", vars:{}, cls:""};
+const $ = id => document.getElementById(id);
+
+function t(k, v={}){
+  let s = (I18N[lang][k] ?? I18N.en[k] ?? k);
+  return s.replace(/\{(\w+)\}/g, (_, x) => v[x] ?? "");
+}
+
+function newState(){
+  const F = +$("frames").value;
+  return {F, alg:$("alg").value, frames:Array(F).fill(null), pt:Array(NPAGES).fill(-1),
+          fifo:[], lastUse:Array(NPAGES).fill(0), clock:0,
+          acc:0, hits:0, faults:0, refs:parseRefs(), idx:0, results:[], logs:[]};
+}
+function parseRefs(){
+  const parts = $("refInput").value.trim().split(/[\s,]+/).filter(Boolean);
+  const nums = parts.map(Number);
+  if (!nums.length || nums.some(n => !Number.isInteger(n) || n < 0 || n >= NPAGES)) {
+    $("refInput").style.borderColor = "var(--fault)";
+    return [0,1,2,0,1,3,0,2,4,1,0,3,5,0,1];
+  }
+  $("refInput").style.borderColor = "";
+  return nums;
+}
+const delay = () => [0,1500,1050,700,420,220][+$("speed").value];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- rendering ---------- */
+function applyLang(){
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-i]").forEach(el => el.innerHTML = t(el.dataset.i));
+  $("langBtn").textContent = t("lang");
+  $("stepBtn").textContent = t("step");
+  $("resetBtn").textContent = t("reset");
+  $("noVmBtn").textContent = noVm ? t("backVm") : t("noVm");
+  document.title = t("title");
+  renderAll();
+  renderAutoBtn();
+  setExplain(lastExplain.key, lastExplain.vars, lastExplain.cls, true);
+  setStepBar(curStep);
+  renderLog();
+  renderShell();
+}
+function renderAutoBtn(){ $("autoBtn").textContent = autoOn ? t("pause") : t("auto"); }
+
+function renderAll(activePage=-1){
+  // pages
+  $("pages").innerHTML = "";
+  for (let p=0;p<NPAGES;p++){
+    const d = document.createElement("div");
+    d.className = `page t-${TYPES[p]}` + (p===activePage ? " active" : "");
+    d.id = "pg"+p;
+    const inRam = st.pt[p] >= 0;
+    d.innerHTML = `<b>${t("page")} ${p}</b><small>${t(TYPES[p])}</small>
+      <span class="where" style="color:${inRam?'var(--hit)':'var(--disk)'}">${inRam?t("inRam"):t("onDisk")}</span>`;
+    d.onclick = () => manualAccess(p);
+    $("pages").appendChild(d);
+  }
+  // page table
+  $("ptBody").innerHTML = "";
+  for (let p=0;p<NPAGES;p++){
+    const tr = document.createElement("tr"); tr.id = "pt"+p;
+    const f = st.pt[p];
+    tr.innerHTML = `<td>${p}</td><td>${f>=0?f:"—"}</td><td><span class="vb ${f>=0?'v':'i'}">${f>=0?'v':'i'}</span></td>`;
+    $("ptBody").appendChild(tr);
+  }
+  // frames
+  $("ramHint").innerHTML = t("ramHint",{f:st.F});
+  $("frameList").innerHTML = "";
+  st.frames.forEach((p,i) => {
+    const d = document.createElement("div"); d.className = "frame"; d.id = "fr"+i;
+    d.innerHTML = `<span class="fno">${t("frame")} ${i}</span>` +
+      (p===null ? `<span class="slot empty">${t("empty")}</span>`
+                : `<span class="slot t-${TYPES[p]}">${t("page")} ${p}</span>`);
+    $("frameList").appendChild(d);
+  });
+  // disk
+  $("diskList").innerHTML = "";
+  for (let p=0;p<NPAGES;p++){
+    const d = document.createElement("div");
+    d.className = `dpage t-${TYPES[p]}` + (st.pt[p]>=0 ? " inram" : "");
+    d.id = "dk"+p; d.textContent = `P${p}`;
+    $("diskList").appendChild(d);
+  }
+  // refs
+  const r = $("refs"); r.innerHTML = `<span class="lbl">${t("refLbl")}</span>`;
+  st.refs.forEach((p,i) => {
+    const s = document.createElement("span");
+    s.className = "ref" + (i===st.idx && !busy ? "" : "") + (st.results[i] ? " "+st.results[i] : "");
+    if (i === st.idx) s.classList.add("cur");
+    s.textContent = p; r.appendChild(s);
+  });
+  // stats
+  $("sAcc").textContent = st.acc; $("sHit").textContent = st.hits; $("sFault").textContent = st.faults;
+  $("sRate").textContent = st.acc ? Math.round(100*st.faults/st.acc)+"%" : "0%";
+  $("sRam").textContent = st.frames.filter(x=>x!==null).length + "/" + st.F;
+  // overlay
+  $("noVmText").innerHTML = t("noVmText",{f:st.F});
+  $("withVmText").innerHTML = t("withVmText",{f:st.F});
+}
+
+function setExplain(key, vars={}, cls="", silent=false){
+  lastExplain = {key, vars, cls};
+  const e = $("explain");
+  e.className = "explain" + (cls ? " "+cls : "");
+  e.innerHTML = t(key, vars);
+}
+let curStep = -1;
+function setStepBar(n){
+  curStep = n;
+  $("stepbar").innerHTML = STEPS.map((k,i) => `<span class="sb${i===n?' on':''}">${t(k)}</span>`).join("");
+}
+function addLog(key, vars, cls){ st.logs.push({key, vars, cls}); renderLog(); }
+function renderLog(){
+  const L = $("log");
+  L.innerHTML = st.logs.map(o => `<div class="${o.cls}">${o.vars.extra ? t(o.key,o.vars)+t("logEvict",o.vars) : t(o.key,o.vars)}</div>`).join("");
+  L.scrollTop = L.scrollHeight;
+}
+function mark(id, cls){ const el=$(id); if (el) el.classList.add(cls); }
+
+function fly(fromId, toId, label, color){
+  return new Promise(res => {
+    const a = $(fromId).getBoundingClientRect(), b = $(toId).getBoundingClientRect();
+    const f = document.createElement("div");
+    f.className = "fly"; f.textContent = label; f.style.background = color;
+    f.style.left = a.left + "px"; f.style.top = a.top + "px";
+    document.body.appendChild(f);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      f.style.transform = `translate(${b.left - a.left + 20}px, ${b.top - a.top + 6}px)`;
+    }));
+    setTimeout(() => { f.remove(); res(); }, 760);
+  });
+}
+
+/* ---------- simulation ---------- */
+async function access(p){
+  busy = true; updateButtons();
+  const D = delay();
+  st.clock++; st.acc++;
+  renderAll(p); setStepBar(0);
+  setExplain("s1",{p}); await sleep(D);
+
+  setStepBar(1); mark("pt"+p, st.pt[p]>=0 ? "row-hit" : "row-fault");
+  setExplain("s2",{p}); await sleep(D);
+
+  if (st.pt[p] >= 0){
+    const f = st.pt[p];
+    st.hits++; st.lastUse[p] = st.clock; st.results[st.idx] = "h";
+    mark("fr"+f, "hit"); mark("pt"+p, "row-hit");
+    setExplain("hit",{p,f},"hit"); setStepBar(-1);
+    addLog("logHit",{p,f},"lh");
+    $("sAcc").textContent = st.acc; $("sHit").textContent = st.hits;
+    $("sRate").textContent = Math.round(100*st.faults/st.acc)+"%";
+    await sleep(D);
+  } else {
+    st.faults++; st.results[st.idx] = "f";
+    setStepBar(2); setExplain("fault",{p},"fault");
+    $("sFault").textContent = st.faults; await sleep(D*1.2);
+
+    setStepBar(3);
+    let f = st.frames.indexOf(null), victim = null;
+    if (f >= 0){
+      setExplain("free",{f});
+    } else {
+      if (st.alg === "FIFO") victim = st.fifo[0];
+      else { victim = st.frames.reduce((best,q) => st.lastUse[q] < st.lastUse[best] ? q : best, st.frames[0]); }
+      f = st.pt[victim];
+      mark("fr"+f, "victim");
+      setExplain("evict",{alg:st.alg, v:victim, f});
+      await sleep(D*0.6);
+      await fly("fr"+f, "dk"+victim, `P${victim}`, "var(--disk)");
+      st.frames[f] = null; st.pt[victim] = -1;
+      st.fifo = st.fifo.filter(q => q !== victim);
+      renderAll(p); mark("fr"+f, "victim");
+    }
+    await sleep(D*0.6);
+
+    setStepBar(4); setExplain("load",{p,f});
+    mark("dk"+p, "pick"); mark("fr"+f, "load");
+    await fly("dk"+p, "fr"+f, `P${p}`, "var(--accent)");
+    st.frames[f] = p; st.pt[p] = f; st.fifo.push(p); st.lastUse[p] = st.clock;
+    renderAll(p); mark("fr"+f, "load"); await sleep(D*0.5);
+
+    setStepBar(5); mark("pt"+p, "row-upd");
+    setExplain("update",{p,f}); await sleep(D);
+
+    setStepBar(6); setExplain("restart");
+    addLog("logFault",{p,f,v:victim,extra:victim!==null},"lf");
+    await sleep(D);
+  }
+  busy = false;
+}
+
+async function nextFromRefs(){
+  if (busy || noVm) return false;
+  if (st.idx >= st.refs.length){ setExplain("done"); setStepBar(-1); return false; }
+  await access(st.refs[st.idx]);
+  st.idx++;
+  renderAll();
+  if (st.idx >= st.refs.length){ setExplain("done"); setStepBar(-1); }
+  updateButtons();
+  return st.idx < st.refs.length;
+}
+async function manualAccess(p){
+  if (busy || noVm) return;
+  stopAuto();
+  // manual click: insert into the reference string at the current position
+  st.refs.splice(st.idx, 0, p);
+  $("refInput").value = st.refs.join(" ");
+  await nextFromRefs();
+}
+async function runAuto(){
+  autoOn = true; renderAutoBtn(); updateButtons();
+  while (autoOn){
+    const more = await nextFromRefs();
+    if (!more) break;
+    await sleep(delay()*0.5);
+  }
+  autoOn = false; renderAutoBtn(); updateButtons();
+}
+function stopAuto(){ autoOn = false; renderAutoBtn(); }
+function updateButtons(){
+  const finished = st.idx >= st.refs.length;
+  $("stepBtn").disabled = busy || autoOn || noVm || finished;
+  $("autoBtn").disabled = noVm || (finished && !autoOn);
+  ["frames","alg","refInput"].forEach(id => $(id).disabled = busy || autoOn);
+}
+function reset(){
+  if (busy) { stopAuto(); setTimeout(reset, 150); return; }
+  stopAuto();
+  st = newState();
+  renderAll(); setStepBar(-1);
+  setExplain("ready"); renderLog(); updateButtons();
+}
+
+/* ---------- events ---------- */
+$("langBtn").onclick = () => { lang = lang === "en" ? "ar" : "en"; applyLang(); };
+$("stepBtn").onclick = () => nextFromRefs();
+$("autoBtn").onclick = () => autoOn ? stopAuto() : runAuto();
+$("resetBtn").onclick = reset;
+$("frames").onchange = reset;
+$("alg").onchange = reset;
+$("refInput").onchange = reset;
+$("noVmBtn").onclick = () => {
+  stopAuto(); noVm = !noVm;
+  $("overlay").classList.toggle("show", noVm);
+  $("noVmBtn").classList.toggle("on", noVm);
+  $("noVmBtn").textContent = noVm ? t("backVm") : t("noVm");
+  updateButtons();
+};
+document.addEventListener("keydown", e => {
+  if (current !== 1) return;
+  if (e.target.tagName === "INPUT" && e.target.type === "text") return;
+  if (e.key === " " || e.key === "ArrowRight"){ e.preventDefault(); nextFromRefs(); }
+});
+
+var RENDER = {};
+
+/* =====================================================================
+   Chapter 10 lab: navigation + topics 2–10
+   ===================================================================== */
+const L = (en, ar) => lang === "ar" ? ar : en;
+let current = 1;
+
+const TOPICS = [
+  {n:1,  en:"Virtual Memory", ar:"الذاكرة الافتراضية"},
+  {n:2,  en:"Demand Paging", ar:"Demand Paging"},
+  {n:3,  en:"Page Faults", ar:"Page Faults"},
+  {n:4,  en:"Copy-on-Write", ar:"Copy-on-Write"},
+  {n:5,  en:"Page Replacement", ar:"خوارزميات الاستبدال"},
+  {n:6,  en:"Thrashing", ar:"Thrashing"},
+  {n:7,  en:"Working-Set Model", ar:"Working-Set"},
+  {n:8,  en:"Memory-Mapped Files", ar:"Memory-Mapped Files"},
+  {n:9,  en:"Allocation of Frames", ar:"توزيع الإطارات"},
+  {n:10, en:"Page-Fault Frequency", ar:"Page-Fault Frequency"},
+];
+
+function renderShell(){
+  const nav = $("nav");
+  nav.innerHTML = `<div class="brand">${L("Virtual Memory Lab","مختبر الذاكرة الافتراضية")}</div>
+    <div class="brand-sub">${L("Operating Systems · Chapter 10","أنظمة التشغيل · الفصل 10")}</div>` +
+    TOPICS.map(tp => `<button class="navbtn${tp.n===current?' on':''}" data-n="${tp.n}">
+       <span class="num">${tp.n}</span><span>${L(tp.en,tp.ar)}</span></button>`).join("") +
+    `<div class="langrow"><button class="btn" id="langBtn2" style="width:100%">${t("lang")}</button></div>` +
+    `<div class="credit">${L("Made with <span class='hrt'>❤</span> by<br><b>Ahmad Hasan Al-Khanafseh</b>","صُنع بحب <span class='hrt'>❤</span><br><b>أحمد حسن الخنافسة</b>")}
+       <div class="cr2">${L("Operating Systems · Dr. Awni Abu Tair","أنظمة التشغيل · د. عوني أبو طير")}</div>
+       <div class="cr2">© 2026 · ${L("free for educational use","مجاني للاستخدام التعليمي")}</div></div>`;
+  nav.querySelectorAll(".navbtn").forEach(b => b.onclick = () => show(+b.dataset.n));
+  $("langBtn2").onclick = () => $("langBtn").click();
+  $("t1head").innerHTML = head(1,
+    "Virtual memory separates the memory a program <b>sees</b> (logical) from the <b>real</b> RAM (physical). Each process gets a large private address space, but only the pages it is using are kept in RAM; the rest wait on disk.",
+    "الذاكرة الافتراضية بتفصل بين الذاكرة اللي البرنامج <b>شايفها</b> (منطقية) والرام <b>الحقيقية</b>. كل برنامج إله مساحة كبيرة إله لحاله، بس الصفحات اللي بيستخدمها هلأ بس بتكون بالرام، والباقي بيستنى عالهارد.",
+    [["Programs larger than RAM","برامج أكبر من الرام"],["More programs at once","برامج أكثر بنفس الوقت"],["Higher CPU utilization","استغلال أعلى للمعالج"],["Less I/O","قراءة أقل من الهارد"],["Isolation & sharing","حماية ومشاركة"]]);
+  if (current !== 1 && RENDER[current]) RENDER[current]();
+}
+
+function head(n, ideaEn, ideaAr, pts){
+  const tp = TOPICS[n-1];
+  return `<div class="thead"><div class="kick">${L("Topic","الموضوع")} ${n} · ${L("Chapter 10","الفصل 10")}</div>
+    <h1>${L(tp.en, tp.ar)}</h1>
+    <div class="idea">${L(ideaEn, ideaAr)}</div>
+    <div class="pts">${pts.map(p => `<span class="pt">${L(p[0],p[1])}</span>`).join("")}</div></div>`;
+}
+
+function show(n){
+  if (n !== 1 && typeof stopAuto === "function") stopAuto();
+  stopTimers();
+  current = n;
+  document.querySelectorAll(".sec").forEach(s => s.classList.toggle("on", s.id === "sec"+n));
+  document.querySelectorAll(".navbtn").forEach(b => b.classList.toggle("on", +b.dataset.n === n));
+  if (RENDER[n]) RENDER[n]();
+  window.scrollTo(0,0);
+}
+
+let TIMERS = [];
+function every(fn, ms){ const id = setInterval(fn, ms); TIMERS.push(id); return id; }
+function stopTimers(){ TIMERS.forEach(clearInterval); TIMERS = []; }
+const sec = n => $("sec"+n);
+
+/* ---------------- Topic 2: Demand paging ---------------- */
+const T2 = {refs:[0,1,0,2,1,0,3,1,0,2], i:0, loaded:new Set(), faults:0, last:null, wasFault:false};
+function t2reset(){ Object.assign(T2,{i:0, loaded:new Set(), faults:0, last:null, wasFault:false}); }
+function t2step(){
+  if (T2.i >= T2.refs.length) return false;
+  const p = T2.refs[T2.i++]; T2.last = p;
+  T2.wasFault = !T2.loaded.has(p);
+  if (T2.wasFault){ T2.loaded.add(p); T2.faults++; }
+  RENDER[2](); return T2.i < T2.refs.length;
+}
+RENDER[2] = function(){
+  const N = 8, s = sec(2);
+  const box = (p, mode) => {
+    const ld = mode === "eager" || T2.loaded.has(p);
+    const cur = T2.last === p && T2.i > 0;
+    return `<div class="bx${ld?' ld':''}${cur?(mode==='lazy'&&T2.wasFault?' flt':' cur'):''}">P${p}<small>${ld?L("in RAM","بالرام"):L("on disk","عالهارد")}</small></div>`;
+  };
+  const chips = T2.refs.map((p,i)=>`<span class="ref${i===T2.i?' cur':''}">${p}</span>`).join("");
+  let msg, cls="";
+  if (T2.i === 0) msg = L("The program has 8 pages but will only use pages 0–3. Press <b>Next request</b>.","البرنامج فيه 8 صفحات بس رح يستخدم الصفحات 0–3 بس. اكبس <b>الطلب الجاي</b>.");
+  else if (T2.wasFault){ cls="bad"; msg = L(`Page ${T2.last} is used for the first time → <b>page fault</b> → loaded now (lazy).`,`الصفحة ${T2.last} أول مرة بتنطلب ← <b>Page fault</b> ← بتنحمّل هلأ (Lazy).`); }
+  else { cls="good"; msg = L(`Page ${T2.last} is already in RAM → no disk access.`,`الصفحة ${T2.last} موجودة بالرام ← ما في قراءة من الهارد.`); }
+  if (T2.i >= T2.refs.length){ cls="good"; msg = L(`Done! Demand paging loaded only <b>${T2.loaded.size} of 8</b> pages. Pages 4–7 were never needed, so they were never loaded.`,`خلصنا! الـ Demand paging حمّل بس <b>${T2.loaded.size} من 8</b> صفحات. الصفحات 4–7 ما انطلبت أبداً فما انحمّلت أبداً.`); }
+  s.innerHTML = head(2,
+    "With <b>demand paging</b>, a page is brought into RAM only when the program actually uses it for the first time (a <i>lazy swapper</i>). Pages that are never used are never loaded.",
+    "بالـ <b>Demand paging</b> الصفحة ما بتنحمّل عالرام إلا أول مرة البرنامج بيستخدمها فعلاً (<i>Lazy swapper</i>). الصفحات اللي ما بتنستخدم أبداً ما بتنحمّل أبداً.",
+    [["✓ Less I/O","✓ قراءة أقل من الهارد"],["✓ Less memory","✓ ذاكرة أقل"],["✓ Faster start","✓ تشغيل أسرع"],["✗ A page fault on first use","✗ Page fault أول مرة"],["Needs: valid–invalid bit, swap space, instruction restart","بيحتاج: valid–invalid bit، و swap space، وإعادة التعليمة"]]) +
+  `<div class="demo"><h3>${L("Try it: load everything vs. demand paging","جرّب: تحميل كل اشي ضد Demand paging")}</h3>
+    <div class="bar">
+      <button class="btn primary" id="t2n">${L("Next request ▶","الطلب الجاي ▶")}</button>
+      <button class="btn" id="t2a">${L("Run all ▶▶","شغّل الكل ▶▶")}</button>
+      <button class="btn" id="t2r">${L("Reset ↺","إعادة ↺")}</button>
+      <div class="refs" style="margin:0">${chips}</div>
+    </div>
+    <div class="cmp">
+      <div class="sub2"><h4>${L("❌ Load the whole program first","❌ تحميل البرنامج كامل أول")}</h4>
+        <div class="boxes">${[...Array(N).keys()].map(p=>box(p,"eager")).join("")}</div>
+        <div class="kv"><span>${L("Pages loaded","الصفحات المحمّلة")}: <b>8 / 8</b></span><span>${L("Disk reads before start","قراءات قبل ما يبلّش")}: <b>8</b></span><span>${L("RAM used","الرام المستخدمة")}: <b>8</b> ${L("frames","إطارات")}</span></div></div>
+      <div class="sub2"><h4>${L("✅ Demand paging","✅ Demand paging")}</h4>
+        <div class="boxes">${[...Array(N).keys()].map(p=>box(p,"lazy")).join("")}</div>
+        <div class="kv"><span>${L("Pages loaded","الصفحات المحمّلة")}: <b>${T2.loaded.size} / 8</b></span><span>${L("Disk reads before start","قراءات قبل ما يبلّش")}: <b>0</b></span><span>${L("Page faults","Page faults")}: <b>${T2.faults}</b></span><span>${L("RAM used","الرام المستخدمة")}: <b>${T2.loaded.size}</b> ${L("frames","إطارات")}</span></div></div>
+    </div>
+    <div class="msg ${cls}">${msg}</div></div>`;
+  $("t2n").onclick = () => { stopTimers(); t2step(); };
+  $("t2a").onclick = () => { stopTimers(); every(() => { if(!t2step()) stopTimers(); }, 700); };
+  $("t2r").onclick = () => { stopTimers(); t2reset(); RENDER[2](); };
+};
+
+/* ---------------- Topic 3: Page faults ---------------- */
+const T3 = {mode:"valid", k:0};
+const T3STEPS = {
+  valid: [
+    {n:["cpu"], en:"① The CPU executes an instruction that references <b>Page 5</b>.", ar:"① المعالج بينفّذ تعليمة بدها <b>الصفحة 5</b>."},
+    {n:["pt"], red:["pt"], en:"② The MMU checks the page table: Page 5 has bit <b>i</b> → it raises a <b>trap</b> to the OS (page fault).", ar:"② الـ MMU بيفحص جدول الصفحات: الصفحة 5 عليها <b>i</b> ← بيعمل <b>Trap</b> لنظام التشغيل (Page fault)."},
+    {n:["os"], en:"③ The OS checks the process's internal table: the address is <b>valid</b>, the page is just on disk.", ar:"③ نظام التشغيل بيفحص جدول البرنامج الداخلي: العنوان <b>صحيح</b>، بس الصفحة عالهارد."},
+    {n:["os","ram"], en:"④ The OS finds a <b>free frame</b> in RAM (frame 2). If none is free, a replacement algorithm picks a victim.", ar:"④ نظام التشغيل بيلاقي <b>إطار فاضي</b> بالرام (الإطار 2). إذا ما في، خوارزمية استبدال بتختار ضحية."},
+    {n:["disk","ram"], en:"⑤ The OS schedules a <b>disk read</b>: Page 5 is copied into frame 2. Meanwhile the CPU runs other processes.", ar:"⑤ نظام التشغيل بيطلب <b>قراءة من الهارد</b>: الصفحة 5 بتنسخ للإطار 2. وبهالوقت المعالج بيشغّل برامج ثانية."},
+    {n:["pt"], grn:["pt"], en:"⑥ The page table is updated: Page 5 → frame 2, bit = <b>v</b>.", ar:"⑥ جدول الصفحات بيتحدّث: الصفحة 5 ← الإطار 2، والبت = <b>v</b>."},
+    {n:["cpu"], grn:["cpu"], en:"⑦ The instruction is <b>restarted</b>. This time the access succeeds — the program never notices.", ar:"⑦ التعليمة <b>بتنعاد</b>. هالمرة الوصول بينجح — والبرنامج ما بيحس بشي."},
+  ],
+  invalid: [
+    {n:["cpu"], en:"① The CPU references <b>Page 12</b>, which is outside this process's address space.", ar:"① المعالج بيطلب <b>الصفحة 12</b>، وهي برّا مساحة هالبرنامج."},
+    {n:["pt"], red:["pt"], en:"② The MMU finds bit <b>i</b> → trap to the OS.", ar:"② الـ MMU بيلاقي <b>i</b> ← Trap لنظام التشغيل."},
+    {n:["os"], red:["os"], en:"③ The OS checks its internal table: this is an <b>invalid reference</b> — not a page on disk.", ar:"③ نظام التشغيل بيفحص جدوله: هاد <b>عنوان غلط</b> — مش صفحة عالهارد."},
+    {n:["cpu"], red:["cpu"], en:"④ The process is <b>terminated</b> (e.g. “Segmentation fault”). No page is loaded.", ar:"④ البرنامج <b>بينسكّر</b> (مثلاً “Segmentation fault”). وما في صفحة بتنحمّل."},
+  ]
+};
+RENDER[3] = function(){
+  const steps = T3STEPS[T3.mode], st3 = steps[T3.k], s = sec(3);
+  const loaded = T3.mode === "valid" && T3.k >= 4, upd = T3.mode === "valid" && T3.k >= 5;
+  const node = (id, ic, nm, sm) => {
+    let c = st3.n.includes(id) ? " on" : "";
+    if ((st3.red||[]).includes(id)) c = " red";
+    if ((st3.grn||[]).includes(id)) c = " grn";
+    return `<div class="node${c}"><div class="ic">${ic}</div><div class="nm">${nm}</div><div class="sm">${sm}</div></div>`;
+  };
+  const isBad = T3.mode === "invalid" && T3.k >= 2;
+  s.innerHTML = head(3,
+    "A <b>page fault</b> is a trap raised by the hardware (MMU) when a program touches a page whose valid–invalid bit is <b>i</b>. The OS then decides: an invalid address → terminate the process; a valid page that is on disk → bring it into RAM and restart the instruction.",
+    "الـ <b>Page fault</b> هو Trap بيعمله الـ MMU لما البرنامج يطلب صفحة عليها <b>i</b>. بعدها نظام التشغيل بيقرّر: إذا العنوان غلط ← بيسكّر البرنامج، وإذا الصفحة صحيحة بس عالهارد ← بيجيبها عالرام وبيعيد التعليمة.",
+    [["Cause: first use of a page","السبب: أول استخدام لصفحة"],["Cause: page was replaced earlier","السبب: الصفحة انشالت قبل"],["Cause: invalid address","السبب: عنوان غلط"],["Cost: ~8 ms vs ~200 ns for RAM","الكلفة: ~8 ms مقابل ~200 ns للرام"]]) +
+  `<div class="demo"><h3>${L("Try it: follow the OS step by step","جرّب: امشِ مع نظام التشغيل خطوة خطوة")}</h3>
+    <div class="bar">
+      <select id="t3m"><option value="valid"${T3.mode==='valid'?' selected':''}>${L("Case A: valid page, on disk","حالة أ: صفحة صحيحة عالهارد")}</option>
+        <option value="invalid"${T3.mode==='invalid'?' selected':''}>${L("Case B: invalid address","حالة ب: عنوان غلط")}</option></select>
+      <button class="btn" id="t3p">${L("◀ Back","◀ رجوع")}</button>
+      <button class="btn primary" id="t3n">${L("Next step ▶","الخطوة الجاية ▶")}</button>
+      <button class="btn" id="t3a">${L("Play ▶▶","تشغيل ▶▶")}</button>
+    </div>
+    <div class="flow">
+      ${node("cpu","⚙️",L("CPU / program","المعالج / البرنامج"), L("needs Page "+(T3.mode==='valid'?5:12),"بده الصفحة "+(T3.mode==='valid'?5:12)))}
+      ${node("pt","📋",L("Page table (MMU)","جدول الصفحات (MMU)"), T3.mode==='valid' ? (upd?"P5 → F2 · <b style='color:var(--hit)'>v</b>":"P5 → — · <b style='color:var(--fault)'>i</b>") : "P12 → — · <b style='color:var(--fault)'>i</b>")}
+      ${node("os","🖥️",L("Operating system","نظام التشغيل"), isBad ? `<b style="color:var(--fault)">${L("invalid → abort","غلط ← إنهاء")}</b>` : L("trap handler","معالج الـ Trap"))}
+      ${node("disk","💽",L("Disk","الهارد"), T3.mode==='valid' ? L("Page 5 stored here","الصفحة 5 هون") : "—")}
+      ${node("ram","🧩",L("RAM","الرام"), T3.mode==='valid' ? (loaded? L("Frame 2: <b>Page 5</b>","الإطار 2: <b>الصفحة 5</b>") : L("Frame 2: free","الإطار 2: فاضي")) : "—")}
+    </div>
+    <div class="steps">${steps.map((x,i)=>`<span class="sb${i===T3.k?' on':''}" data-k="${i}">${i+1}</span>`).join("")}</div>
+    <div class="msg ${isBad?'bad':(T3.k===steps.length-1?'good':'')}">${L(st3.en, st3.ar)}</div></div>`;
+  $("t3m").onchange = e => { stopTimers(); T3.mode = e.target.value; T3.k = 0; RENDER[3](); };
+  $("t3n").onclick = () => { stopTimers(); if (T3.k < steps.length-1){ T3.k++; RENDER[3](); } };
+  $("t3p").onclick = () => { stopTimers(); if (T3.k > 0){ T3.k--; RENDER[3](); } };
+  $("t3a").onclick = () => { stopTimers(); T3.k = 0; RENDER[3](); every(() => { if (T3.k < T3STEPS[T3.mode].length-1){ T3.k++; RENDER[3](); } else stopTimers(); }, 1900); };
+  s.querySelectorAll(".steps .sb").forEach(b => b.onclick = () => { stopTimers(); T3.k = +b.dataset.k; RENDER[3](); });
+};
+
+/* ---------------- Topic 4: Copy-on-write ---------------- */
+const T4 = {};
+function t4reset(){
+  Object.assign(T4, {forked:false, sel:0, copies:0, last:null, lastFrame:null,
+    frames:[{c:"A",ref:1},{c:"B",ref:1},{c:"C",ref:1},{c:"D",ref:1}],
+    parent:[0,1,2,3], child:null, exec:false, msg:null});
+}
+t4reset();
+function t4alloc(c){ const i = T4.frames.findIndex(f => f.ref === 0); if (i>=0){ T4.frames[i] = {c, ref:1}; return i; } T4.frames.push({c, ref:1}); return T4.frames.length-1; }
+function t4write(who){
+  if (!T4.forked) { T4.msg = ["Call fork() first.","اعمل fork() أول."]; return; }
+  const map = who === "P" ? T4.parent : T4.child;
+  if (!map) return;
+  const pg = T4.sel, f = map[pg], fr = T4.frames[f];
+  const name = who === "P" ? ["Parent","الأب"] : ["Child","الابن"];
+  if (fr.ref > 1){
+    fr.ref--;
+    const nf = t4alloc(fr.c.replace(/′+$/,"") + "′");
+    map[pg] = nf; T4.copies++; T4.lastFrame = nf;
+    T4.msg = [`${name[0]} wrote to page ${pg}: it was <b>shared</b>, so the OS made a <b>private copy</b> in frame ${nf} first. Only this one page was copied.`,
+              `${name[1]} كتب عالصفحة ${pg}: كانت <b>مشتركة</b>، فنظام التشغيل عمل <b>نسخة خاصة</b> بالإطار ${nf} أول. انتسخت هالصفحة بس.`, "warn"];
+  } else {
+    fr.c = fr.c.replace(/′+$/,"") + "′"; T4.lastFrame = f;
+    T4.msg = [`${name[0]} wrote to page ${pg}: the page is already private, so it is written <b>in place</b> — no copy needed.`,
+              `${name[1]} كتب عالصفحة ${pg}: الصفحة أصلاً إله لحاله، فانكتبت <b>بمكانها</b> — بدون نسخ.`, "good"];
+  }
+}
+RENDER[4] = function(){
+  const s = sec(4);
+  const used = T4.frames.filter(f=>f.ref>0).length;
+  const shared = f => T4.frames[f].ref > 1;
+  const pt = (map, who) => !map ? `<div class="li" style="justify-content:center;color:var(--muted)">${L("(no child yet)","(ما في ابن لسا)")}</div>` :
+    map.map((f,pg)=>`<div class="li${pg===T4.sel?' hl':''}"><span>${L("Page","صفحة")} ${pg} → ${L("Frame","إطار")} ${f}</span>
+      ${shared(f)?`<span class="tag cow">${L("COW · read-only","COW · قراءة بس")}</span>`:`<span class="tag rw">${L("private · writable","خاصة · كتابة")}</span>`}</div>`).join("");
+  const frames = T4.frames.map((fr,i)=>{
+    if (fr.ref === 0) return `<div class="li"><span>${L("Frame","إطار")} ${i}: —</span><span class="tag free">${L("free","فاضي")}</span></div>`;
+    const users = [T4.parent.includes(i)?L("Parent","الأب"):null, T4.child&&T4.child.includes(i)?L("Child","الابن"):null].filter(Boolean).join(" + ");
+    return `<div class="li${i===T4.lastFrame?' new':''}"><span>${L("Frame","إطار")} ${i}: <b>${fr.c}</b></span><span class="tag ${fr.ref>1?'sh':'rw'}">${users}</span></div>`;
+  }).join("");
+  const m = T4.msg;
+  s.innerHTML = head(4,
+    "After <b>fork()</b>, the child does not get a copy of the parent's memory. Both processes <b>share</b> the same physical pages, marked <b>copy-on-write</b> (read-only). Only when one of them <b>writes</b> to a page does the OS copy that single page. If the child calls <b>exec()</b> right away, almost nothing is ever copied.",
+    "بعد <b>fork()</b> الابن ما بياخذ نسخة من ذاكرة الأب. الاثنين <b>بيتشاركوا</b> نفس الصفحات بالرام، وبتكون معلّمة <b>Copy-on-write</b> (قراءة بس). لما واحد منهم <b>يكتب</b> على صفحة، نظام التشغيل بينسخ هالصفحة بس. وإذا الابن عمل <b>exec()</b> فوراً، تقريباً ما في اشي بينتسخ.",
+    [["✓ Fast fork()","✓ fork() سريع"],["✓ Saves memory","✓ بيوفّر ذاكرة"],["✓ Copies only modified pages","✓ بينسخ بس الصفحات المعدّلة"],["Used by Linux, Windows, macOS","مستخدم بلينكس وويندوز وماك"]]) +
+  `<div class="demo"><h3>${L("Try it: fork() a process, then write","جرّب: اعمل fork() وبعدين اكتب")}</h3>
+    <div class="bar">
+      <button class="btn primary" id="t4f"${T4.forked?' disabled':''}>fork()</button>
+      <div class="ctl"><label>${L("Page","الصفحة")}</label><select id="t4s">${[0,1,2,3].map(i=>`<option${i===T4.sel?' selected':''}>${i}</option>`).join("")}</select></div>
+      <button class="btn" id="t4p"${!T4.forked?' disabled':''}>${L("✏️ Parent writes","✏️ الأب بيكتب")}</button>
+      <button class="btn" id="t4c"${!T4.forked||T4.exec?' disabled':''}>${L("✏️ Child writes","✏️ الابن بيكتب")}</button>
+      <button class="btn" id="t4e"${!T4.forked||T4.exec?' disabled':''}>${L("Child calls exec()","الابن بيعمل exec()")}</button>
+      <button class="btn" id="t4r">${L("Reset ↺","إعادة ↺")}</button>
+    </div>
+    <div class="three">
+      <div class="sub2"><h4>${L("Parent's page table","جدول صفحات الأب")}</h4><div class="lst">${pt(T4.parent,"P")}</div></div>
+      <div class="sub2"><h4>${L("Physical frames","الإطارات بالرام")}</h4><div class="lst">${frames}</div></div>
+      <div class="sub2"><h4>${L("Child's page table","جدول صفحات الابن")}</h4><div class="lst">${pt(T4.child,"C")}</div></div>
+    </div>
+    <div class="kv"><span>${L("Frames used now","الإطارات المستخدمة هلأ")}: <b>${used}</b></span>
+      <span>${L("Without COW, fork() would need","بدون COW كان fork() بده")}: <b>${T4.forked?8:4}</b></span>
+      <span>${L("Pages copied","صفحات انتسخت")}: <b>${T4.copies}</b></span></div>
+    <div class="msg ${m&&m[2]?m[2]:''}">${m ? L(m[0],m[1]) : L("The parent has 4 pages (A, B, C, D). Press <b>fork()</b>.","الأب عنده 4 صفحات (A, B, C, D). اكبس <b>fork()</b>.")}</div></div>`;
+  $("t4f").onclick = () => { T4.forked = true; T4.child = [...T4.parent]; T4.frames.forEach(f=>{ if(f.ref) f.ref++; }); T4.lastFrame=null;
+    T4.msg = ["fork() done instantly: the child <b>points to the same 4 frames</b>. Nothing was copied — all pages are now marked COW (read-only).",
+              "fork() خلص فوراً: الابن <b>بيأشّر على نفس الـ 4 إطارات</b>. ما انتسخ اشي — كل الصفحات صارت COW (قراءة بس).","good"]; RENDER[4](); };
+  $("t4s").onchange = e => { T4.sel = +e.target.value; RENDER[4](); };
+  $("t4p").onclick = () => { t4write("P"); RENDER[4](); };
+  $("t4c").onclick = () => { t4write("C"); RENDER[4](); };
+  $("t4e").onclick = () => { T4.child.forEach(f => T4.frames[f].ref--); const nf = t4alloc("X"); T4.child = [nf]; T4.exec = true; T4.lastFrame = nf;
+    T4.msg = ["The child called <b>exec()</b>: it dropped the shared pages and loaded a new program. Thanks to COW, copying the parent's memory would have been wasted work.",
+              "الابن عمل <b>exec()</b>: ترك الصفحات المشتركة وحمّل برنامج جديد. بفضل الـ COW ما ضيّعنا وقت ننسخ ذاكرة الأب عالفاضي.","good"]; RENDER[4](); };
+  $("t4r").onclick = () => { t4reset(); RENDER[4](); };
+};
+
+/* ---------------- Topic 5: Replacement algorithms ---------------- */
+const T5 = {refs:"7 0 1 2 0 3 0 4 2 3 0 3 2 1 2 0 1 7 0 1", F:3, upto:null};
+function simAlg(alg, refs, F){
+  let fr = [], q = [], last = {}, faults = 0; const cols = [];
+  refs.forEach((p,i) => {
+    let fault = false;
+    if (!fr.includes(p)){
+      fault = true; faults++;
+      if (fr.length < F){ fr.push(p); }
+      else {
+        let v;
+        if (alg === "FIFO") v = q.shift();
+        else if (alg === "LRU") v = fr.reduce((a,b) => last[a] < last[b] ? a : b);
+        else { // OPT
+          let far = -1; v = fr[0];
+          for (const x of fr){ const nx = refs.indexOf(x, i+1); const d = nx === -1 ? Infinity : nx; if (d > far){ far = d; v = x; } }
+        }
+        fr[fr.indexOf(v)] = p;
+        if (alg !== "FIFO") q = q.filter(x => x !== v);
+      }
+      if (alg === "FIFO") q.push(p);
+    }
+    last[p] = i;
+    cols.push({fr:[...fr], fault});
+  });
+  return {cols, faults};
+}
+RENDER[5] = function(){
+  const s = sec(5);
+  let refs = T5.refs.trim().split(/[\s,]+/).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 9);
+  if (!refs.length) refs = [7,0,1,2,0,3,0,4];
+  const upto = T5.upto === null ? refs.length : T5.upto;
+  const algs = [["FIFO","First-In First-Out","أول واحد دخل بيطلع أول"],["OPT","Optimal (needs the future)","الأمثل (بده يعرف المستقبل)"],["LRU","Least Recently Used","اللي صار له أطول وقت ما انطلب"]];
+  const R = {}; algs.forEach(a => R[a[0]] = simAlg(a[0], refs, T5.F));
+  const tableFor = a => {
+    const r = R[a]; let h = `<table class="rtab"><tr><td class="lab">${L("ref","طلب")}</td>${refs.map((p,i)=>`<th style="${i===upto-1?'background:var(--accent)':''}">${p}</th>`).join("")}</tr>`;
+    for (let k=0;k<T5.F;k++){
+      h += `<tr><td class="lab">F${k}</td>` + r.cols.map((c,i) => {
+        if (i >= upto) return `<td class="hid"></td>`;
+        const v = c.fr[k]; const isNew = c.fault && (i===0 || r.cols[i-1].fr[k] !== v);
+        return `<td class="${isNew?'f':(v!==undefined?'h':'')}">${v===undefined?'':v}</td>`;
+      }).join("") + `</tr>`;
+    }
+    h += `<tr><td class="lab"></td>${r.cols.map((c,i)=> i>=upto?`<td class="hid"></td>`:`<td style="background:transparent;color:${c.fault?'var(--fault)':'var(--hit)'}">${c.fault?'✗':'✓'}</td>`).join("")}</tr></table>`;
+    return h;
+  };
+  const partial = a => R[a].cols.slice(0, upto).filter(c => c.fault).length;
+  const mx = Math.max(1, ...algs.map(a => partial(a[0])));
+  const colors = {FIFO:"#f59e0b", OPT:"#22c55e", LRU:"#4f8cff"};
+  s.innerHTML = head(5,
+    "When RAM is full and a new page is needed, the OS must pick a <b>victim</b>. <b>FIFO</b> removes the oldest page. <b>Optimal</b> removes the page that will not be used for the longest time — the best possible, but it needs to know the future, so it is used only as a benchmark. <b>LRU</b> removes the page that has not been used for the longest time — a practical approximation of Optimal.",
+    "لما الرام تكون مليانة وبدنا صفحة جديدة، نظام التشغيل لازم يختار <b>ضحية</b>. <b>FIFO</b> بيطلّع أقدم صفحة. <b>Optimal</b> بيطلّع الصفحة اللي رح تستنى أطول وقت لتنطلب — هي الأفضل بس بدها تعرف المستقبل، فبنستخدمها للمقارنة بس. <b>LRU</b> بيطلّع الصفحة اللي صار لها أطول وقت ما انطلبت — تقريب عملي للـ Optimal.",
+    [["Red = page fault","الأحمر = Page fault"],["Optimal ≤ LRU ≤ FIFO (usually)","Optimal ≤ LRU ≤ FIFO (غالباً)"],["FIFO can suffer Belady's anomaly","FIFO ممكن يصير فيه Belady's anomaly"]]) +
+  `<div class="demo"><h3>${L("Try it: same requests, three algorithms","جرّب: نفس الطلبات بثلاث خوارزميات")}</h3>
+    <div class="bar">
+      <div class="ctl"><label>${L("Frames","الإطارات")}</label><select id="t5f">${[1,2,3,4,5,6].map(i=>`<option${i===T5.F?' selected':''}>${i}</option>`).join("")}</select></div>
+      <div class="ctl"><label>${L("Requests (0–9)","الطلبات (0–9)")}</label><input type="text" id="t5r" value="${T5.refs}" style="width:330px"></div>
+      <button class="btn" id="t5s">${L("Step ▶","خطوة ▶")}</button>
+      <button class="btn primary" id="t5a">${L("Play ▶▶","تشغيل ▶▶")}</button>
+      <button class="btn" id="t5all">${L("Show all","اعرض الكل")}</button>
+      <button class="btn" id="t5b">${L("Belady's anomaly example","مثال Belady's anomaly")}</button>
+    </div>
+    ${algs.map(a=>`<div class="algrow"><div class="algname"><b style="color:${colors[a[0]]}">${a[0]}</b><div>${L(a[1],a[2])}</div></div>${tableFor(a[0])}</div>`).join("")}
+    <h3 style="margin-top:6px">${L("Page faults","عدد الـ Page faults")} (${L("after","بعد")} ${upto} ${L("requests","طلب")})</h3>
+    <div class="res">${algs.map(a=>`<div class="resrow"><span class="nm" style="color:${colors[a[0]]}">${a[0]}</span><div class="track"><div class="fill" style="width:${Math.max(6,100*partial(a[0])/mx)}%;background:${colors[a[0]]}">${partial(a[0])}</div></div></div>`).join("")}</div>
+    <div class="msg">${T5.belady ? L(`<b>Belady's anomaly:</b> with FIFO, this string gives <b>9 faults with 3 frames</b> but <b>10 faults with 4 frames</b> — more memory, yet more faults! Switch the frames between 3 and 4 to see it. LRU and Optimal never behave like this.`,`<b>Belady's anomaly:</b> مع FIFO هالسلسلة بتعطي <b>9 أخطاء بـ 3 إطارات</b> بس <b>10 أخطاء بـ 4 إطارات</b> — ذاكرة أكثر وأخطاء أكثر! بدّل الإطارات بين 3 و 4 وشوف. الـ LRU والـ Optimal ما بيصير فيهم هيك.`)
+      : L(`With ${T5.F} frames: FIFO <b>${R.FIFO.faults}</b>, Optimal <b>${R.OPT.faults}</b>, LRU <b>${R.LRU.faults}</b> page faults. (This is the textbook's example: 15 / 9 / 12 with 3 frames.)`,`بـ ${T5.F} إطارات: FIFO <b>${R.FIFO.faults}</b>، Optimal <b>${R.OPT.faults}</b>، LRU <b>${R.LRU.faults}</b> Page faults. (هاد مثال الكتاب: 15 / 9 / 12 بـ 3 إطارات.)`)}</div></div>`;
+  $("t5f").onchange = e => { T5.F = +e.target.value; RENDER[5](); };
+  $("t5r").onchange = e => { T5.refs = e.target.value; T5.upto = null; T5.belady = false; RENDER[5](); };
+  $("t5s").onclick = () => { stopTimers(); const u = T5.upto === null ? 0 : T5.upto; T5.upto = Math.min(refs.length, u+1); RENDER[5](); };
+  $("t5a").onclick = () => { stopTimers(); T5.upto = 0; RENDER[5](); every(() => { T5.upto++; RENDER[5](); if (T5.upto >= refs.length){ T5.upto = null; stopTimers(); } }, 450); };
+  $("t5all").onclick = () => { stopTimers(); T5.upto = null; RENDER[5](); };
+  $("t5b").onclick = () => { stopTimers(); T5.refs = "1 2 3 4 1 2 5 1 2 3 4 5"; T5.F = 3; T5.upto = null; T5.belady = true; RENDER[5](); };
+};
+
+/* ---------------- Topic 6: Thrashing ---------------- */
+const T6 = {n:6, M:60, W:8};
+function t6util(n, M, W){
+  const base = 1 - Math.pow(0.78, n);
+  const D = n * W;
+  return D <= M ? base : base * Math.exp(-3.2 * (D/M - 1));
+}
+function t6fault(n, M, W){ const D = n*W; return D <= M ? 2 : Math.min(98, 2 + 96*(1 - Math.exp(-2.4*(D/M - 1)))); }
+RENDER[6] = function(){
+  const s = sec(6), {n, M, W} = T6;
+  const Wd = 560, Hd = 270, pl = 46, pb = 36, pr = 14, pt = 14, X = i => pl + (i-1)*(Wd-pl-pr)/19, Y = u => pt + (1-u)*(Hd-pt-pb);
+  let path = ""; for (let i=1;i<=20;i++) path += (i===1?"M":"L") + X(i).toFixed(1) + " " + Y(t6util(i,M,W)).toFixed(1) + " ";
+  const peak = Math.max(1, Math.floor(M / W));
+  const u = t6util(n,M,W), fr = t6fault(n,M,W);
+  const state = n*W <= M ? (n >= peak-1 ? "peak" : "ok") : "thrash";
+  const busy = Math.round(u*100), paging = Math.round(Math.min(100-busy, state==="thrash" ? 100-busy : (100-busy)*0.15));
+  let svg = `<svg class="ch" viewBox="0 0 ${Wd} ${Hd}">
+    <line x1="${pl}" y1="${Hd-pb}" x2="${Wd-pr}" y2="${Hd-pb}" stroke="#3b4a66"/><line x1="${pl}" y1="${pt}" x2="${pl}" y2="${Hd-pb}" stroke="#3b4a66"/>
+    ${[0,25,50,75,100].map(v=>`<text x="${pl-8}" y="${Y(v/100)+4}" fill="#8a9bb8" font-size="11" text-anchor="end">${v}%</text><line x1="${pl}" x2="${Wd-pr}" y1="${Y(v/100)}" y2="${Y(v/100)}" stroke="#22304a" stroke-dasharray="3 4"/>`).join("")}
+    ${[1,5,10,15,20].map(v=>`<text x="${X(v)}" y="${Hd-pb+16}" fill="#8a9bb8" font-size="11" text-anchor="middle">${v}</text>`).join("")}
+    <rect x="${X(Math.min(20,peak+0.5))}" y="${pt}" width="${Math.max(0, X(20)-X(Math.min(20,peak+0.5)))}" height="${Hd-pt-pb}" fill="rgba(239,68,68,.08)"/>
+    <text x="${Wd-pr-6}" y="${pt+16}" fill="#fca5a5" font-size="12" text-anchor="end">${L("thrashing zone","منطقة الـ Thrashing")}</text>
+    <path d="${path}" fill="none" stroke="#4f8cff" stroke-width="3"/>
+    <line x1="${X(n)}" x2="${X(n)}" y1="${pt}" y2="${Hd-pb}" stroke="#fff" stroke-dasharray="4 4" opacity=".5"/>
+    <circle cx="${X(n)}" cy="${Y(u)}" r="8" fill="${state==='thrash'?'#ef4444':'#22c55e'}" stroke="#fff" stroke-width="2"/>
+    <text x="${(pl+Wd)/2}" y="${Hd-4}" fill="#8a9bb8" font-size="12" text-anchor="middle">${L("degree of multiprogramming (number of processes)","عدد البرامج اللي شغّالة")}</text>
+    <text x="${pl+8}" y="${pt+14}" fill="#8a9bb8" font-size="12">${L("CPU utilization","استغلال المعالج")}</text></svg>`;
+  const msg = state === "thrash"
+    ? [`<b>THRASHING!</b> The processes need ${n}×${W} = <b>${n*W}</b> frames but RAM has only <b>${M}</b>. Every process keeps faulting, the CPU waits on the disk (${Math.round(fr)}% of accesses fault) and useful work collapses. The fix: <b>reduce</b> the number of processes, not add more.`,
+       `<b>Thrashing!</b> البرامج بدها ${n}×${W} = <b>${n*W}</b> إطار والرام فيها بس <b>${M}</b>. كل برنامج بيضل يعمل Page faults، والمعالج بيستنى الهارد (${Math.round(fr)}% من الطلبات أخطاء) والشغل المفيد بينهار. الحل: <b>نقلّل</b> عدد البرامج، مش نزيد.`, "bad"]
+    : state === "peak"
+    ? [`Near the <b>peak</b>: ${n*W} of ${M} frames are needed. CPU utilization is at its best. One or two more processes and the system starts thrashing.`,
+       `قرّبنا من <b>القمة</b>: محتاجين ${n*W} من ${M} إطار. استغلال المعالج بأحسن حالاته. برنامج أو اثنين زيادة وبيبلّش الـ Thrashing.`, "warn"]
+    : [`Healthy: the processes need ${n*W} of ${M} frames. Adding processes keeps the CPU busier.`,
+       `الوضع منيح: البرامج بدها ${n*W} من ${M} إطار. كل ما نزيد برامج المعالج بيشتغل أكثر.`, "good"];
+  s.innerHTML = head(6,
+    "<b>Thrashing</b> means a process spends more time <b>paging</b> than executing. It happens when processes do not have enough frames for the pages they actively use. They fault constantly, the CPU sits idle waiting for the disk, the OS sees low CPU use and admits even more processes — and things get worse.",
+    "الـ <b>Thrashing</b> يعني البرنامج بيقضي وقت <b>بنقل الصفحات</b> أكثر من الشغل نفسه. بيصير لما البرامج ما يكون معها إطارات كفاية للصفحات اللي بتستخدمها. بتضل تعمل Page faults، والمعالج بيقعد فاضي يستنى الهارد، فنظام التشغيل بيفكّر إنه في وقت فاضي وبيدخّل برامج أكثر — والوضع بيسوء.",
+    [["Cause: Σ working sets > RAM","السبب: مجموع الـ working sets > الرام"],["Effect: CPU utilization drops sharply","النتيجة: استغلال المعالج بينهار"],["Fix: working-set model or PFF","الحل: Working-set أو PFF"],["Fix: suspend processes, add RAM","الحل: نوقّف برامج أو نزيد رام"]]) +
+  `<div class="demo"><h3>${L("Try it: add processes and watch the CPU","جرّب: زيد برامج وشوف المعالج")}</h3>
+    <div class="twocol"><div>${svg}</div>
+      <div>
+        <div class="rng"><label>${L("Number of processes","عدد البرامج")} <b>${n}</b></label><input type="range" id="t6n" min="1" max="20" value="${n}"></div>
+        <div class="rng"><label>${L("RAM frames","إطارات الرام")} <b>${M}</b></label><input type="range" id="t6m" min="20" max="120" step="4" value="${M}"></div>
+        <div class="rng"><label>${L("Frames each process actively needs","الإطارات اللي بيحتاجها كل برنامج")} <b>${W}</b></label><input type="range" id="t6w" min="3" max="16" value="${W}"></div>
+        <div class="kv" style="flex-direction:column">
+          <span>${L("CPU doing useful work","المعالج بيشتغل شغل مفيد")}: <b style="color:${state==='thrash'?'var(--fault)':'var(--hit)'}">${busy}%</b></span>
+          <span>${L("Accesses that page-fault","الطلبات اللي بتعمل Page fault")}: <b>${Math.round(fr)}%</b></span>
+          <span>${L("Frames needed / available","الإطارات المطلوبة / الموجودة")}: <b>${n*W} / ${M}</b></span>
+        </div>
+        <button class="btn" id="t6g" style="margin-top:10px">${L("▶ Animate: OS keeps adding processes","▶ تحريك: نظام التشغيل بيضل يزيد برامج")}</button>
+      </div></div>
+    <div class="msg ${msg[2]}">${L(msg[0],msg[1])}</div></div>`;
+  $("t6n").oninput = e => { T6.n = +e.target.value; RENDER[6](); };
+  $("t6m").oninput = e => { T6.M = +e.target.value; RENDER[6](); };
+  $("t6w").oninput = e => { T6.W = +e.target.value; RENDER[6](); };
+  $("t6g").onclick = () => { stopTimers(); T6.n = 1; RENDER[6](); every(() => { if (T6.n < 20){ T6.n++; RENDER[6](); } else stopTimers(); }, 650); };
+};
+
+/* ---------------- Topic 7: Working set ---------------- */
+const T7 = {refs:"2 6 1 5 7 7 7 7 5 1 6 2 3 4 1 2 3 4 4 4 3 4 3 4 4 4 1 3 2 3 4 4 4 3 4 4 4".split(" ").map(Number), D:10, t:10, m:20, w:[6,5,7]};
+RENDER[7] = function(){
+  const s = sec(7), {refs, D, t} = T7;
+  const ws = time => new Set(refs.slice(Math.max(0, time-D), time));
+  const cur = [...ws(t)].sort((a,b)=>a-b);
+  const Wd = 560, Hd = 150, pl = 30, pb = 22, pt = 10, bw = (Wd-pl-10)/refs.length;
+  const sizes = refs.map((_,i) => ws(i+1).size), mx = Math.max(...sizes, 1);
+  const svg = `<svg class="ch" viewBox="0 0 ${Wd} ${Hd}">
+    ${sizes.map((v,i)=>`<rect x="${pl+i*bw+1}" y="${Hd-pb-(Hd-pb-pt)*v/mx}" width="${bw-2}" height="${(Hd-pb-pt)*v/mx}" rx="2" fill="${i===t-1?'#4f8cff':'#2e4a7a'}"/>`).join("")}
+    <line x1="${pl}" y1="${Hd-pb}" x2="${Wd-10}" y2="${Hd-pb}" stroke="#3b4a66"/>
+    <text x="${pl-6}" y="${pt+10}" fill="#8a9bb8" font-size="11" text-anchor="end">${mx}</text>
+    <text x="${(pl+Wd)/2}" y="${Hd-5}" fill="#8a9bb8" font-size="11" text-anchor="middle">${L("time → working-set size at each moment","الوقت ← حجم الـ working set بكل لحظة")}</text></svg>`;
+  const Dsum = T7.w.reduce((a,b)=>a+b,0), ok = Dsum <= T7.m;
+  s.innerHTML = head(7,
+    "The <b>working set</b> of a process is the set of pages it referenced in its last <b>Δ</b> (delta) memory references — its current <i>locality</i>. If the OS gives every process enough frames for its working set, it will not thrash. The total demand is <b>D = Σ WSSᵢ</b>; if D is larger than the available frames <b>m</b>, the OS suspends a process.",
+    "الـ <b>Working set</b> لبرنامج هو مجموعة الصفحات اللي طلبها بآخر <b>Δ</b> (دلتا) طلب — يعني المنطقة اللي عم يشتغل فيها هلأ. إذا نظام التشغيل أعطى كل برنامج إطارات كفاية للـ working set تبعه، ما بيصير Thrashing. الطلب الكلّي <b>D = Σ WSSᵢ</b>؛ وإذا D أكبر من الإطارات الموجودة <b>m</b>، نظام التشغيل بيوقّف برنامج.",
+    [["Δ too small → misses the locality","Δ صغيرة كثير ← ما بتغطي المنطقة"],["Δ too large → covers several localities","Δ كبيرة كثير ← بتغطي أكثر من منطقة"],["D > m → thrashing → suspend a process","D > m ← Thrashing ← وقّف برنامج"]]) +
+  `<div class="demo"><h3>${L("Try it: move the window","جرّب: حرّك النافذة")}</h3>
+    <div class="twocol"><div>
+      <div class="wchips">${refs.map((p,i)=>`<span class="wc${i===t-1?' now':(i>=t-D&&i<t?' in':'')}" data-i="${i+1}">${p}</span>`).join("")}</div>
+      <div style="margin:12px 0">${L("Working set at time","الـ Working set بالوقت")} t=${t}, Δ=${D}: <span class="bigset">WS = { ${cur.join(", ")} }</span> &nbsp; ${L("size","الحجم")} = <b style="font-size:22px">${cur.length}</b></div>
+      ${svg}
+    </div><div>
+      <div class="rng"><label>${L("Window Δ","النافذة Δ")} <b>${D}</b></label><input type="range" id="t7d" min="1" max="20" value="${D}"></div>
+      <div class="rng"><label>${L("Time t","الوقت t")} <b>${t}</b></label><input type="range" id="t7t" min="1" max="${refs.length}" value="${t}"></div>
+      <button class="btn" id="t7p">${L("▶ Play over time","▶ شغّل مع الوقت")}</button>
+      <div class="sub2" style="margin-top:14px"><h4>${L("Should the OS admit a new process?","لازم نظام التشغيل يدخّل برنامج جديد؟")}</h4>
+        <div class="rng"><label>${L("Available frames m","الإطارات الموجودة m")} <b>${T7.m}</b></label><input type="range" id="t7m" min="5" max="40" value="${T7.m}"></div>
+        ${T7.w.map((v,i)=>`<div class="rng"><label>WSS(P${i+1}) <b>${v}</b></label><input type="range" class="t7w" data-i="${i}" min="1" max="15" value="${v}"></div>`).join("")}
+        <div class="msg ${ok?'good':'bad'}" style="font-size:15px">D = ${T7.w.join(" + ")} = <b>${Dsum}</b> ${ok?"≤":">"} m = <b>${T7.m}</b><br>${ok ? L("✓ Enough frames — the OS may start another process.","✓ في إطارات كفاية — بيقدر يشغّل برنامج كمان.") : L("✗ Not enough frames → thrashing risk → the OS <b>suspends</b> one process.","✗ ما في إطارات كفاية ← خطر Thrashing ← نظام التشغيل <b>بيوقّف</b> برنامج.")}</div>
+      </div></div></div>
+    <div class="msg">${L("Try t=10 and t=26 with Δ=10 (the textbook example): the working set changes from {1, 2, 5, 6, 7} to {3, 4} because the program moved to a new locality.","جرّب t=10 و t=26 مع Δ=10 (مثال الكتاب): الـ working set بيتغيّر من {1, 2, 5, 6, 7} لـ {3, 4} لأنه البرنامج انتقل لمنطقة جديدة.")}</div></div>`;
+  $("t7d").oninput = e => { T7.D = +e.target.value; RENDER[7](); };
+  $("t7t").oninput = e => { stopTimers(); T7.t = +e.target.value; RENDER[7](); };
+  $("t7m").oninput = e => { T7.m = +e.target.value; RENDER[7](); };
+  s.querySelectorAll(".t7w").forEach(r => r.oninput = e => { T7.w[+e.target.dataset.i] = +e.target.value; RENDER[7](); });
+  s.querySelectorAll(".wc").forEach(c => c.onclick = () => { stopTimers(); T7.t = +c.dataset.i; RENDER[7](); });
+  $("t7p").onclick = () => { stopTimers(); T7.t = 1; RENDER[7](); every(() => { if (T7.t < T7.refs.length){ T7.t++; RENDER[7](); } else stopTimers(); }, 380); };
+};
+
+/* ---------------- Topic 8: Memory-mapped files ---------------- */
+const T8 = {};
+function t8reset(){ Object.assign(T8, {disk:["Hello","World","OS","Ch10"], ram:[null,null,null,null], pg:0, who:"A", text:"Hi!", sys:2, rw:0, hl:null, log:[]}); }
+t8reset();
+function t8log(en, ar){ T8.log.push([en, ar]); }
+function t8load(k, who){
+  if (T8.ram[k] === null){ T8.ram[k] = {v:T8.disk[k], dirty:false};
+    t8log(`Process ${who} touched page ${k} → page fault → block ${k} loaded from disk into RAM.`, `البرنامج ${who} لمس الصفحة ${k} ← Page fault ← البلوك ${k} انحمّل من الهارد للرام.`); return true; }
+  return false;
+}
+RENDER[8] = function(){
+  const s = sec(8);
+  const view = who => T8.ram.map((r,k)=>`<div class="blk ${r?'ram':'empty'}${T8.hl===k?' hl':''}">${r?r.v:L("not loaded","مش محمّلة")}<small>${L("page","صفحة")} ${k}</small></div>`).join("");
+  s.innerHTML = head(8,
+    "<b>Memory-mapping</b> a file (mmap) links the file's disk blocks to pages in the process's virtual memory. After that, reading or writing the file is just reading or writing memory — no read()/write() system calls. Pages are loaded on demand, changes are written back later, and several processes can map the same file to <b>share</b> it.",
+    "الـ <b>Memory-mapping</b> لملف (mmap) بيربط بلوكات الملف عالهارد بصفحات بذاكرة البرنامج الافتراضية. بعدها القراءة والكتابة عالملف بتصير قراءة وكتابة عالذاكرة عادي — بدون system calls زي read() و write(). الصفحات بتنحمّل لما تنطلب، والتعديلات بتنكتب عالهارد بعدين، وأكثر من برنامج بيقدروا يربطوا نفس الملف و<b>يتشاركوه</b>.",
+    [["✓ Fewer system calls","✓ System calls أقل"],["✓ No extra copying","✓ بدون نسخ زيادة"],["✓ Easy sharing between processes","✓ مشاركة سهلة بين البرامج"],["✓ Loaded on demand","✓ بيتحمّل عند الطلب"]]) +
+  `<div class="demo"><h3>${L("Try it: two processes map data.txt","جرّب: برنامجين رابطين data.txt")}</h3>
+    <div class="bar">
+      <div class="ctl"><label>${L("Process","البرنامج")}</label><select id="t8w"><option${T8.who==='A'?' selected':''}>A</option><option${T8.who==='B'?' selected':''}>B</option></select></div>
+      <div class="ctl"><label>${L("Page","الصفحة")}</label><select id="t8p">${[0,1,2,3].map(i=>`<option${i===T8.pg?' selected':''}>${i}</option>`).join("")}</select></div>
+      <button class="btn" id="t8r">${L("📖 Read","📖 اقرأ")}</button>
+      <input type="text" id="t8t" value="${T8.text}" style="width:90px">
+      <button class="btn primary" id="t8x">${L("✏️ Write","✏️ اكتب")}</button>
+      <button class="btn" id="t8s">${L("💾 Sync to disk (msync)","💾 احفظ عالهارد (msync)")}</button>
+      <button class="btn" id="t8z">${L("Reset ↺","إعادة ↺")}</button>
+    </div>
+    <div class="cmp">
+      <div class="sub2"><h4>${L("Process A — mapped region","البرنامج A — المنطقة المربوطة")}</h4><div class="disk2">${view("A")}</div></div>
+      <div class="sub2"><h4>${L("Process B — mapped region","البرنامج B — المنطقة المربوطة")}</h4><div class="disk2">${view("B")}</div></div>
+    </div>
+    <div class="sub2" style="margin-top:12px"><h4>${L("Shared pages in RAM (one copy for both)","الصفحات المشتركة بالرام (نسخة وحدة للاثنين)")}</h4>
+      <div class="disk2">${T8.ram.map((r,k)=>`<div class="blk ${r?'ram':'empty'}${r&&r.dirty?' d':''}">${r?r.v:"—"}<small>${L("frame for page","إطار الصفحة")} ${k} ${r&&r.dirty?`<span class="tag dirty">${L("dirty","معدّلة")}</span>`:""}</small></div>`).join("")}</div></div>
+    <div class="sub2" style="margin-top:12px"><h4>💽 ${L("Disk: data.txt","الهارد: data.txt")}</h4>
+      <div class="disk2">${T8.disk.map((v,k)=>`<div class="blk">${v}<small>${L("block","بلوك")} ${k}</small></div>`).join("")}</div></div>
+    <div class="kv"><span>${L("System calls with mmap","System calls مع mmap")}: <b style="color:var(--hit)">${T8.sys}</b> <small>(${L("one mmap() per process","mmap() وحدة لكل برنامج")})</small></span>
+      <span>${L("With read()/write() it would be","مع read()/write() كانت رح تكون")}: <b style="color:var(--fault)">${2+T8.rw}</b></span></div>
+    <div class="log2">${T8.log.length ? T8.log.map(x=>`<div>${L(x[0],x[1])}</div>`).join("") : L("Both processes called mmap(\"data.txt\"). Nothing is loaded yet. Read or write a page.","البرنامجين عملوا mmap(\"data.txt\"). لسا ما انحمّل اشي. اقرأ أو اكتب صفحة.")}</div></div>`;
+  $("t8w").onchange = e => { T8.who = e.target.value; };
+  $("t8p").onchange = e => { T8.pg = +e.target.value; };
+  $("t8t").oninput = e => { T8.text = e.target.value.slice(0,8); };
+  $("t8r").onclick = () => { const k = T8.pg; T8.rw++; T8.hl = k;
+    if (!t8load(k, T8.who)) t8log(`Process ${T8.who} read page ${k}: "${T8.ram[k].v}" — straight from RAM, no system call.`, `البرنامج ${T8.who} قرأ الصفحة ${k}: "${T8.ram[k].v}" — من الرام مباشرة، بدون system call.`);
+    RENDER[8](); };
+  $("t8x").onclick = () => { const k = T8.pg, txt = (T8.text||"x").slice(0,8); T8.rw++; T8.hl = k; t8load(k, T8.who);
+    T8.ram[k].v = txt; T8.ram[k].dirty = true;
+    t8log(`Process ${T8.who} wrote "${txt}" to page ${k} — a normal memory write. The other process sees it immediately (same frame). The disk is not updated yet.`, `البرنامج ${T8.who} كتب "${txt}" بالصفحة ${k} — كتابة عادية بالذاكرة. البرنامج الثاني بيشوفها فوراً (نفس الإطار). الهارد لسا ما تحدّث.`);
+    RENDER[8](); };
+  $("t8s").onclick = () => { let n = 0; T8.ram.forEach((r,k)=>{ if (r && r.dirty){ T8.disk[k] = r.v; r.dirty = false; n++; } }); T8.sys++; T8.rw++;
+    t8log(`msync(): ${n} dirty page(s) written back to the file on disk.`, `msync(): ${n} صفحة معدّلة انكتبت عالملف بالهارد.`); RENDER[8](); };
+  $("t8z").onclick = () => { t8reset(); RENDER[8](); };
+  const lg = s.querySelector(".log2"); lg.scrollTop = lg.scrollHeight;
+};
+
+/* ---------------- Topic 9: Allocation of frames ---------------- */
+const T9 = {m:62, ps:[{s:10,p:1},{s:127,p:3}]};
+RENDER[9] = function(){
+  const s = sec(9), {m, ps} = T9, n = ps.length;
+  const S = ps.reduce((a,b)=>a+b.s,0), P = ps.reduce((a,b)=>a+b.p,0);
+  const eq = ps.map(() => Math.floor(m/n));
+  const pr = ps.map(x => Math.floor(x.s/S*m));
+  const pi = ps.map(x => Math.floor(x.p/P*m));
+  const cols = ["#4f8cff","#a855f7","#14b8a6","#f59e0b","#ef4444"];
+  const stack = arr => { const left = m - arr.reduce((a,b)=>a+b,0);
+    return `<div class="stack">${arr.map((v,i)=>`<div style="width:${100*v/m}%;background:${cols[i]}">${v>=3?`P${i+1}: ${v}`:''}</div>`).join("")}${left>0?`<div style="width:${100*left/m}%;background:#334155">${left>=2?L("free ","فاضي ")+left:''}</div>`:''}</div>`; };
+  const scheme = (title, formula, arr, note) => `<div class="scheme"><b>${title}</b><div class="formula">${formula}</div>${stack(arr)}<div style="font-size:13px;color:var(--muted);margin-top:4px">${arr.map((v,i)=>`P${i+1} = ${v}`).join(" · ")}${note?" — "+note:""}</div></div>`;
+  s.innerHTML = head(9,
+    "The OS has <b>m</b> free frames and <b>n</b> processes. Every process needs a <b>minimum</b> number of frames (set by the hardware: all pages one instruction can touch). Beyond that, the frames can be split <b>equally</b>, in <b>proportion to size</b>, or by <b>priority</b>. Replacement can then be <b>global</b> (take a frame from any process) or <b>local</b> (only from its own frames).",
+    "نظام التشغيل عنده <b>m</b> إطار فاضي و <b>n</b> برنامج. كل برنامج إله <b>حد أدنى</b> من الإطارات (بتحدّده الهاردوير: كل الصفحات اللي ممكن تعليمة وحدة تلمسها). بعدها الإطارات بتتوزّع إما <b>بالتساوي</b>، أو <b>حسب الحجم</b>، أو <b>حسب الأولوية</b>. والاستبدال بعدين ممكن يكون <b>Global</b> (ياخذ إطار من أي برنامج) أو <b>Local</b> (من إطاراته هو بس).",
+    [["Equal: m / n","بالتساوي: m / n"],["Proportional: aᵢ = sᵢ / S × m","حسب الحجم: aᵢ = sᵢ / S × m"],["Priority: bigger share for high priority","الأولوية: حصة أكبر للأولوية العالية"]]) +
+  `<div class="demo"><h3>${L("Try it: change the processes and see each scheme","جرّب: غيّر البرامج وشوف كل طريقة")}</h3>
+    <div class="twocol"><div class="alloc">
+      ${scheme(L("1) Equal allocation","1) توزيع بالتساوي"), `a = m / n = ${m} / ${n} = ${(m/n).toFixed(1)}`, eq, L("ignores size: the small process wastes frames","ما بيهتم بالحجم: البرنامج الصغير بيضيّع إطارات"))}
+      ${scheme(L("2) Proportional allocation","2) توزيع حسب الحجم"), `aᵢ = sᵢ / S × m  (S = ${S})`, pr, L("bigger process → more frames","البرنامج الأكبر ← إطارات أكثر"))}
+      ${scheme(L("3) Priority allocation","3) توزيع حسب الأولوية"), `aᵢ = pᵢ / P × m  (P = ${P})`, pi, L("higher priority → more frames","أولوية أعلى ← إطارات أكثر"))}
+    </div><div>
+      <div class="rng"><label>${L("Free frames m","الإطارات الفاضية m")} <b>${m}</b></label><input type="range" id="t9m" min="10" max="200" value="${m}"></div>
+      <table class="ptable"><tr><th></th><th>${L("Size (pages)","الحجم (صفحات)")}</th><th>${L("Priority","الأولوية")}</th><th></th></tr>
+        ${ps.map((x,i)=>`<tr><td><b style="color:${cols[i]}">P${i+1}</b></td><td><input type="number" min="1" max="999" class="t9s" data-i="${i}" value="${x.s}"></td><td><input type="number" min="1" max="10" class="t9p" data-i="${i}" value="${x.p}"></td><td>${n>1?`<button class="btn" data-del="${i}" style="padding:3px 9px">✕</button>`:''}</td></tr>`).join("")}
+      </table>
+      <div class="bar" style="margin-top:10px"><button class="btn" id="t9a"${n>=5?' disabled':''}>${L("+ Add process","+ زيد برنامج")}</button><button class="btn" id="t9b">${L("Textbook example","مثال الكتاب")}</button></div>
+    </div></div>
+    <div class="msg">${L(`Textbook example: m = 62 frames, P1 = 10 pages, P2 = 127 pages. Equal gives 31 each (P1 cannot even use them all), proportional gives 10/137×62 ≈ <b>4</b> and 127/137×62 ≈ <b>57</b>. Fractions are rounded down; leftover frames stay in the free pool.`,
+      `مثال الكتاب: m = 62 إطار، P1 = 10 صفحات، P2 = 127 صفحة. بالتساوي كل واحد بياخذ 31 (و P1 ما بيقدر يستخدمهم كلهم أصلاً)، وحسب الحجم 10/137×62 ≈ <b>4</b> و 127/137×62 ≈ <b>57</b>. الكسور بتتقرّب لتحت، والإطارات الزايدة بتضل فاضية.`)}</div></div>`;
+  $("t9m").oninput = e => { T9.m = +e.target.value; RENDER[9](); };
+  s.querySelectorAll(".t9s").forEach(x => x.onchange = e => { T9.ps[+e.target.dataset.i].s = Math.max(1, +e.target.value||1); RENDER[9](); });
+  s.querySelectorAll(".t9p").forEach(x => x.onchange = e => { T9.ps[+e.target.dataset.i].p = Math.max(1, +e.target.value||1); RENDER[9](); });
+  s.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { T9.ps.splice(+b.dataset.del, 1); RENDER[9](); });
+  $("t9a").onclick = () => { T9.ps.push({s:40, p:2}); RENDER[9](); };
+  $("t9b").onclick = () => { T9.m = 62; T9.ps = [{s:10,p:1},{s:127,p:3}]; RENDER[9](); };
+};
+
+/* ---------------- Topic 10: Page-fault frequency ---------------- */
+const T10 = {};
+function t10reset(){ Object.assign(T10, {x:3, U:40, Lo:12, loc:6, free:6, log:[]}); }
+t10reset();
+const t10rate = (x, loc) => 100 * Math.exp(-(x-1) / loc);
+function t10step(){
+  const r = t10rate(T10.x, T10.loc);
+  if (r > T10.U){
+    if (T10.free > 0){ T10.x++; T10.free--; T10.log.push([`Rate ${r.toFixed(0)}% > upper bound ${T10.U}% → OS <b>gives</b> a frame (now ${T10.x}).`,`النسبة ${r.toFixed(0)}% > الحد الأعلى ${T10.U}% ← نظام التشغيل <b>بيعطي</b> إطار (صاروا ${T10.x}).`,"lf"]); return true; }
+    T10.log.push([`Rate too high but <b>no free frames</b> → the OS suspends a process to free frames.`,`النسبة عالية بس <b>ما في إطارات فاضية</b> ← نظام التشغيل بيوقّف برنامج ليفضّي إطارات.`,"lf"]); T10.free += 4; return true;
+  }
+  if (r < T10.Lo && T10.x > 1){ T10.x--; T10.free++; T10.log.push([`Rate ${r.toFixed(0)}% < lower bound ${T10.Lo}% → OS <b>takes</b> a frame back (now ${T10.x}).`,`النسبة ${r.toFixed(0)}% < الحد الأدنى ${T10.Lo}% ← نظام التشغيل <b>بياخذ</b> إطار (صاروا ${T10.x}).`,"lh"]); return true; }
+  T10.log.push([`Rate ${r.toFixed(0)}% is between the bounds → no change. ✓`,`النسبة ${r.toFixed(0)}% بين الحدّين ← ما في تغيير. ✓`,""]); return false;
+}
+RENDER[10] = function(){
+  const s = sec(10), {x, U, Lo, loc} = T10;
+  const Wd = 560, Hd = 280, pl = 46, pb = 36, pr = 14, pt = 14, MX = 30;
+  const X = v => pl + (v-1)*(Wd-pl-pr)/(MX-1), Y = r => pt + (1 - r/100)*(Hd-pt-pb);
+  let path = ""; for (let v=1; v<=MX; v+=0.5) path += (v===1?"M":"L") + X(v).toFixed(1) + " " + Y(t10rate(v,loc)).toFixed(1) + " ";
+  const r = t10rate(x, loc), zone = r > U ? "hi" : r < Lo ? "lo" : "ok";
+  const svg = `<svg class="ch" viewBox="0 0 ${Wd} ${Hd}">
+    <rect x="${pl}" y="${Y(100)}" width="${Wd-pl-pr}" height="${Y(U)-Y(100)}" fill="rgba(239,68,68,.08)"/>
+    <rect x="${pl}" y="${Y(Lo)}" width="${Wd-pl-pr}" height="${Y(0)-Y(Lo)}" fill="rgba(245,158,11,.08)"/>
+    <line x1="${pl}" x2="${Wd-pr}" y1="${Y(U)}" y2="${Y(U)}" stroke="#ef4444" stroke-dasharray="6 4"/>
+    <line x1="${pl}" x2="${Wd-pr}" y1="${Y(Lo)}" y2="${Y(Lo)}" stroke="#f59e0b" stroke-dasharray="6 4"/>
+    <text x="${Wd-pr-6}" y="${Y(U)-6}" fill="#fca5a5" font-size="12" text-anchor="end">${L("upper bound → give frames","الحد الأعلى ← أعطي إطارات")}</text>
+    <text x="${Wd-pr-6}" y="${Y(Lo)-6}" fill="#fcd34d" font-size="12" text-anchor="end">${L("lower bound → take frames","الحد الأدنى ← خذ إطارات")}</text>
+    <line x1="${pl}" y1="${Hd-pb}" x2="${Wd-pr}" y2="${Hd-pb}" stroke="#3b4a66"/><line x1="${pl}" y1="${pt}" x2="${pl}" y2="${Hd-pb}" stroke="#3b4a66"/>
+    ${[0,25,50,75,100].map(v=>`<text x="${pl-8}" y="${Y(v)+4}" fill="#8a9bb8" font-size="11" text-anchor="end">${v}%</text>`).join("")}
+    ${[1,5,10,15,20,25,30].map(v=>`<text x="${X(v)}" y="${Hd-pb+16}" fill="#8a9bb8" font-size="11" text-anchor="middle">${v}</text>`).join("")}
+    <path d="${path}" fill="none" stroke="#4f8cff" stroke-width="3"/>
+    <circle cx="${X(x)}" cy="${Y(r)}" r="9" fill="${zone==='ok'?'#22c55e':zone==='hi'?'#ef4444':'#f59e0b'}" stroke="#fff" stroke-width="2"/>
+    <text x="${(pl+Wd)/2}" y="${Hd-4}" fill="#8a9bb8" font-size="12" text-anchor="middle">${L("number of frames given to the process","عدد الإطارات اللي معطيها للبرنامج")}</text>
+    <text x="${pl+8}" y="${pt+14}" fill="#8a9bb8" font-size="12">${L("page-fault rate","نسبة الـ Page faults")}</text></svg>`;
+  s.innerHTML = head(10,
+    "<b>Page-fault frequency (PFF)</b> controls thrashing directly by watching each process's fault rate. The OS sets an <b>upper</b> and a <b>lower</b> bound. If a process faults too often, it needs more frames → give it one. If it faults very rarely, it has more frames than it needs → take one away. If there are no free frames to give, the OS suspends a process.",
+    "الـ <b>Page-fault frequency (PFF)</b> بيتحكّم بالـ Thrashing مباشرة عن طريق مراقبة نسبة الأخطاء لكل برنامج. نظام التشغيل بيحط <b>حد أعلى</b> و<b>حد أدنى</b>. إذا البرنامج بيعمل أخطاء كثير، معناها بده إطارات أكثر ← بنعطيه. وإذا أخطاؤه قليلة كثير، معناها معه إطارات زيادة ← بناخذ منه. وإذا ما في إطارات فاضية نعطيها، نظام التشغيل بيوقّف برنامج.",
+    [["Rate > upper → +1 frame","النسبة > الأعلى ← +1 إطار"],["Rate < lower → −1 frame","النسبة < الأدنى ← −1 إطار"],["No free frames → suspend a process","ما في إطارات ← وقّف برنامج"],["Simpler than the working-set model","أبسط من الـ Working-set"]]) +
+  `<div class="demo"><h3>${L("Try it: let the OS adjust the frames","جرّب: خلّي نظام التشغيل يعدّل الإطارات")}</h3>
+    <div class="twocol"><div>${svg}</div><div>
+      <div class="kv" style="flex-direction:column;margin-top:0">
+        <span>${L("Frames given to the process","الإطارات المعطاة للبرنامج")}: <b>${x}</b></span>
+        <span>${L("Current page-fault rate","نسبة الأخطاء الحالية")}: <b style="color:${zone==='ok'?'var(--hit)':zone==='hi'?'var(--fault)':'var(--disk)'}">${r.toFixed(0)}%</b></span>
+        <span>${L("Free frames in the system","الإطارات الفاضية بالنظام")}: <b>${T10.free}</b></span></div>
+      <div class="rng" style="margin-top:10px"><label>${L("Upper bound","الحد الأعلى")} <b>${U}%</b></label><input type="range" id="t10u" min="20" max="80" value="${U}"></div>
+      <div class="rng"><label>${L("Lower bound","الحد الأدنى")} <b>${Lo}%</b></label><input type="range" id="t10l" min="2" max="30" value="${Lo}"></div>
+      <div class="bar">
+        <button class="btn" id="t10s">${L("OS check ▶","فحص ▶")}</button>
+        <button class="btn primary" id="t10a">${L("Auto ▶▶","تلقائي ▶▶")}</button>
+        <button class="btn" id="t10c">${loc===6?L("🔀 Process changes locality","🔀 البرنامج غيّر منطقته"):L("🔀 Back to normal locality","🔀 رجّع المنطقة العادية")}</button>
+        <button class="btn" id="t10r">${L("Reset ↺","إعادة ↺")}</button>
+      </div></div></div>
+    <div class="log2">${T10.log.length ? T10.log.map(z=>`<div class="${z[2]==='lf'?'lf':z[2]==='lh'?'lh':''}" style="color:${z[2]==='lf'?'#fca5a5':z[2]==='lh'?'#fcd34d':'#86efac'}">${L(z[0],z[1])}</div>`).join("") : L("The process starts with only 3 frames, so its fault rate is very high. Press <b>Auto</b> and watch the OS react.","البرنامج بيبلّش بـ 3 إطارات بس، فنسبة أخطاؤه عالية كثير. اكبس <b>تلقائي</b> وشوف نظام التشغيل كيف بيتصرّف.")}</div></div>`;
+  $("t10u").oninput = e => { T10.U = Math.max(+e.target.value, T10.Lo+5); RENDER[10](); };
+  $("t10l").oninput = e => { T10.Lo = Math.min(+e.target.value, T10.U-5); RENDER[10](); };
+  $("t10s").onclick = () => { stopTimers(); t10step(); RENDER[10](); };
+  $("t10a").onclick = () => { stopTimers(); let calm = 0; every(() => { const ch = t10step(); RENDER[10](); calm = ch ? 0 : calm+1; if (calm >= 1) stopTimers(); }, 700); };
+  $("t10c").onclick = () => { T10.loc = T10.loc === 6 ? 2.2 : 6;
+    T10.log.push(["The process moved to a new locality → the same number of frames now gives a different fault rate.","البرنامج انتقل لمنطقة جديدة ← نفس عدد الإطارات صار يعطي نسبة أخطاء مختلفة.",""]); RENDER[10](); };
+  $("t10r").onclick = () => { stopTimers(); t10reset(); RENDER[10](); };
+  const lg = s.querySelector(".log2"); lg.scrollTop = lg.scrollHeight;
+};
+
+st = newState();
+applyLang();
+reset();
+</script>
+</body>
+</html>
